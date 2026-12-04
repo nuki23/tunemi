@@ -15,6 +15,10 @@ Diseño de referencia (pantallas, avisos y mapa de teclas): https://claude.ai/ar
   - `/sys/class/leds/asus::kbd_backlight/` → `brightness`, `max_brightness`, `kbd_rgb_mode`, `kbd_rgb_state` (+ `_index`)
   - `/sys/devices/platform/asus-nb-wmi/` → `charge_mode`, `dgpu_disable`, `gpu_mux_mode`, `nv_dynamic_boost`, `nv_temp_target`, `ppt_pl1_spl`, `ppt_pl2_sppt`, `panel_od`, `throttle_thermal_policy`
   - Teclas por "Asus WMI hotkeys": `KEY_PROG3` (202) y `KEY_PROG4` (203). Probablemente PROG3 = Armoury Crate y PROG4 = Aura (F4); confirmar.
+- Seguridad del kernel (requisitos del anti-cheat de Fortnite, confirmado en `/sys/kernel/security/`): `lockdown=integrity`, kexec desactivado (`kexec_load_disabled=1`) y BPF LSM activo. Por eso tunemi **nunca** usa:
+  - MSR (`/dev/cpu/*/msr`, `msr-tools`, undervolt por MSR), `/dev/mem`, `/dev/port` ni `ioperm`/`iopl`.
+  - Módulos del kernel propios o sin firmar (DKMS incluido), ni acceso directo al EC (`ec_sys`, `acpi_call`).
+  - Nada más que el lockdown bloquee. Solo interfaces estándar de sysfs/D-Bus (`asus-nb-wmi`, hwmon, `platform_profile`, power-profiles-daemon, NVML), que funcionan con lockdown.
 - Lo que Ubuntu ya hace solo (NO reimplementar): brillo del teclado con F2/F3 (con su aviso), volumen, micrófono, brillo de pantalla, F5 cambia `platform_profile` en el kernel.
 
 ## Arquitectura
