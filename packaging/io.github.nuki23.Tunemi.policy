@@ -66,4 +66,14 @@
       <allow_active>yes</allow_active>
     </defaults>
   </action>
+
+  <action id="io.github.nuki23.Tunemi.set-dynamic-boost">
+    <description>Cambiar Dynamic Boost de la NVIDIA</description>
+    <message>Se necesita autorización para: cambiar Dynamic Boost</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
 </policyconfig>

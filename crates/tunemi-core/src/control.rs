@@ -129,6 +129,67 @@ pub fn write_gpu_mode(sysfs: &Sysfs, mode: GpuMode) -> Result<(), ControlError> 
     crate::firmware_attr::write(sysfs, "dgpu_disable", v).map_err(io_err)
 }
 
+/// Dynamic Boost (nvidia-powerd): pasa energía del procesador a la NVIDIA
+/// para más FPS, pero la mantiene despierta y gasta batería.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BoostMode {
+    /// Según el modo y el cargador (ver [`boost_wanted`]).
+    #[default]
+    Auto,
+    /// Siempre encendido (también con batería).
+    Always,
+    /// Siempre apagado.
+    Off,
+}
+
+impl BoostMode {
+    pub fn from_name(s: &str) -> Option<Self> {
+        match s.trim() {
+            "auto" | "automatico" | "automático" => Some(Self::Auto),
+            "always" | "siempre" => Some(Self::Always),
+            "off" | "apagado" => Some(Self::Off),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Off => "off",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Automático",
+            Self::Always => "Siempre",
+            Self::Off => "Apagado",
+        }
+    }
+}
+
+/// ¿Debe estar encendido Dynamic Boost?
+///
+/// En automático: con batería, nunca; Silencioso, nunca; Equilibrado, solo con
+/// un juego abierto (modo juego); Turbo, sí.
+pub fn boost_wanted(mode: BoostMode, profile: Option<crate::Profile>, on_ac: bool, game_running: bool) -> bool {
+    use crate::Profile;
+    match mode {
+        BoostMode::Always => true,
+        BoostMode::Off => false,
+        BoostMode::Auto => {
+            on_ac
+                && match profile {
+                    Some(Profile::Performance) => true,
+                    Some(Profile::Balanced) => game_running,
+                    Some(Profile::Quiet) | None => false,
+                }
+        }
+    }
+}
+
 /// Parsea "RRGGBB" o "#RRGGBB".
 pub fn parse_color(s: &str) -> Result<[u8; 3], ControlError> {
     let h = s.trim().trim_start_matches('#');

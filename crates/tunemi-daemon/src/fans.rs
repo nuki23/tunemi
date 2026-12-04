@@ -245,6 +245,7 @@ pub fn spawn_profile_watcher(inner: Arc<Inner>) {
             if now != last {
                 last = now;
                 inner.apply_current_blocking("cambio de modo");
+                inner.evaluate_boost_blocking("cambio de modo");
             }
         }
     });

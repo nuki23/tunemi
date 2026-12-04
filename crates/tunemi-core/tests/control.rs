@@ -140,3 +140,25 @@ fn firmware_attributes_preferred_with_legacy_fallback() {
     assert!(!firmware_attr::exists(&s, "panel_od"));
     fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn dynamic_boost_rules() {
+    use tunemi_core::Profile::*;
+    let auto = |p, ac, game| boost_wanted(BoostMode::Auto, Some(p), ac, game);
+    // Con cargador.
+    assert!(!auto(Quiet, true, false));
+    assert!(!auto(Quiet, true, true), "Silencioso: siempre apagado");
+    assert!(!auto(Balanced, true, false));
+    assert!(auto(Balanced, true, true), "Equilibrado: solo con juego");
+    assert!(auto(Performance, true, false));
+    // Con batería: nunca.
+    for p in [Quiet, Balanced, Performance] {
+        assert!(!auto(p, false, true));
+    }
+    assert!(!boost_wanted(BoostMode::Auto, None, true, true));
+    // Forzado.
+    assert!(boost_wanted(BoostMode::Always, Some(Quiet), false, false));
+    assert!(!boost_wanted(BoostMode::Off, Some(Performance), true, true));
+    assert_eq!(BoostMode::from_name("siempre"), Some(BoostMode::Always));
+    assert_eq!(BoostMode::default(), BoostMode::Auto);
+}

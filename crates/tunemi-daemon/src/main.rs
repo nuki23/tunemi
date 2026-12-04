@@ -1,6 +1,7 @@
 //! Daemon de tunemi: aplica modos, límite de batería y RGB por D-Bus.
 //! No hace sondeo: reacciona a llamadas D-Bus y a la señal de suspensión.
 
+mod boost;
 mod fans;
 mod state;
 
@@ -9,9 +10,9 @@ use serde::Serialize;
 use state::{Saved, Store};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
-use tunemi_core::control::{self, parse_color, ControlError, GpuMode, Rgb, RgbMode};
+use tunemi_core::control::{self, parse_color, BoostMode, ControlError, GpuMode, Rgb, RgbMode};
 use tunemi_core::fan::{CurvePoint, FanCurves};
 use tunemi_core::{detect, Profile, Status, Sysfs};
 use zbus::zvariant::Value;
@@ -35,6 +36,12 @@ struct Inner {
     fan_guard: async_lock::Mutex<()>,
     /// Verdadero mientras hay una curva propia activa (arma la vigilancia).
     watchdog: (Mutex<bool>, Condvar),
+    /// Conexión al bus (para systemd y UPower); se fija al conectar.
+    conn: OnceLock<Connection>,
+    /// Serializa los cambios de Dynamic Boost.
+    boost_guard: async_lock::Mutex<()>,
+    /// Modo `--dev`: sin systemd ni polkit.
+    dev: bool,
 }
 
 impl Inner {
@@ -57,6 +64,7 @@ impl Inner {
     fn reapply_after_resume(&self) {
         self.reapply();
         self.apply_current_blocking("reanudación");
+        self.evaluate_boost_blocking("reanudación");
     }
 
     /// Al iniciar: si el modo pendiente ya es el actual, se aplicó al apagar.
@@ -237,6 +245,37 @@ impl Tunemi {
             inner.apply_current_locked().map_err(to_fdo)?;
         }
         Ok(())
+    }
+
+    /// Estado de Dynamic Boost (nvidia-powerd) en JSON.
+    async fn get_dynamic_boost(&self) -> fdo::Result<String> {
+        let s = self.inner.boost_status().await;
+        serde_json::to_string(&s).map_err(|e| fdo::Error::Failed(e.to_string()))
+    }
+
+    /// `auto` (según modo y cargador), `always` o `off`.
+    async fn set_dynamic_boost_mode(
+        &self,
+        mode: &str,
+        #[zbus(header)] hdr: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> fdo::Result<()> {
+        authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-dynamic-boost")).await?;
+        let mode = BoostMode::from_name(mode)
+            .ok_or_else(|| fdo::Error::InvalidArgs(format!("opción de Dynamic Boost desconocida: {mode}")))?;
+        {
+            let mut saved = self.inner.saved.lock().unwrap();
+            saved.boost_mode = mode;
+            self.inner.persist(&saved);
+        }
+        self.inner.evaluate_boost("opción del usuario").await;
+        Ok(())
+    }
+
+    /// Procesos con algún /dev/nvidia* abierto, en JSON. Solo lectura.
+    fn get_nvidia_holders(&self) -> fdo::Result<String> {
+        let holders = boost::nvidia_holders(&self.inner.sysfs.path("/proc"));
+        serde_json::to_string(&holders).map_err(|e| fdo::Error::Failed(e.to_string()))
     }
 
     /// Modo de gráfica `eco` (Ahorro) o `hybrid` (Híbrido). No se escribe ahora:
@@ -533,6 +572,9 @@ fn run(args: Args) -> zbus::Result<()> {
         use_polkit: !args.dev,
         fan_guard: async_lock::Mutex::new(()),
         watchdog: (Mutex::new(false), Condvar::new()),
+        conn: OnceLock::new(),
+        boost_guard: async_lock::Mutex::new(()),
+        dev: args.dev,
     });
     inner.reapply();
     inner.settle_gpu_pending();
@@ -548,6 +590,21 @@ fn run(args: Args) -> zbus::Result<()> {
             .build()
             .await?;
         eprintln!("tunemi-daemon listo en {BUS_NAME}{}", if args.dev { " (modo dev)" } else { "" });
+        let _ = inner.conn.set(conn.clone());
+        if !args.dev {
+            inner.evaluate_boost("inicio").await;
+            let (c, i) = (conn.clone(), inner.clone());
+            conn.executor()
+                .spawn(
+                    async move {
+                        if let Err(e) = boost::watch_power(c, i).await {
+                            eprintln!("no se pudo vigilar el cargador (UPower): {e}");
+                        }
+                    },
+                    "power-watcher",
+                )
+                .detach();
+        }
         // En modo dev el bus de sesión no tiene logind: la reanudación no aplica.
         if !args.dev {
             let sys = conn.clone();
