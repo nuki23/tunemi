@@ -1,0 +1,50 @@
+//! Lógica y acceso al hardware de tunemi.
+//!
+//! Por ahora solo lectura. Todo el acceso a sysfs pasa por [`Sysfs`], que
+//! permite apuntar a otra raíz (útil para pruebas).
+
+pub mod backend;
+pub mod sysfs;
+pub mod types;
+
+pub use sysfs::Sysfs;
+pub use types::*;
+
+/// Lo que sabe hacer un equipo. Cada backend implementa lo que su hardware ofrece.
+pub trait Laptop {
+    /// Nombre legible del backend ("ASUS", "Genérico").
+    fn name(&self) -> &'static str;
+    /// Funciones disponibles, detectadas al iniciar.
+    fn capabilities(&self) -> Capabilities;
+    /// Modo de rendimiento actual (`platform_profile`).
+    fn profile(&self) -> Option<Profile>;
+    fn temperatures(&self) -> Vec<Temperature>;
+    fn fans(&self) -> Vec<Fan>;
+    fn battery(&self) -> Option<Battery>;
+    fn keyboard(&self) -> Option<Keyboard>;
+    /// GPU NVIDIA dedicada. Solo lee `runtime_status`; nunca la despierta.
+    fn dgpu(&self) -> Option<Dgpu>;
+
+    /// Foto completa del estado.
+    fn status(&self) -> Status {
+        Status {
+            backend: self.name(),
+            capabilities: self.capabilities(),
+            profile: self.profile(),
+            temperatures: self.temperatures(),
+            fans: self.fans(),
+            battery: self.battery(),
+            keyboard: self.keyboard(),
+            dgpu: self.dgpu(),
+        }
+    }
+}
+
+/// Elige el backend: ASUS si existe `asus-nb-wmi`, si no el genérico.
+pub fn detect(sysfs: Sysfs) -> Box<dyn Laptop> {
+    if backend::asus::Asus::is_present(&sysfs) {
+        Box::new(backend::asus::Asus::new(sysfs))
+    } else {
+        Box::new(backend::generic::Generic::new(sysfs))
+    }
+}

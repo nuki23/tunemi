@@ -1,0 +1,13 @@
+[package]
+name = "tunemi-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "tunemi"
+path = "src/main.rs"
+
+[dependencies]
+tunemi-core = { path = "../tunemi-core" }
