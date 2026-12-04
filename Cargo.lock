@@ -704,6 +704,7 @@ name = "tunemi-cli"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "tunemi-core",
  "zbus",
 ]
@@ -719,7 +720,10 @@ dependencies = [
 name = "tunemi-daemon"
 version = "0.1.0"
 dependencies = [
+ "async-io",
+ "async-lock",
  "futures-util",
+ "libc",
  "serde",
  "serde_json",
  "toml",

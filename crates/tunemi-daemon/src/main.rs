@@ -1,6 +1,7 @@
 //! Daemon de tunemi: aplica modos, límite de batería y RGB por D-Bus.
 //! No hace sondeo: reacciona a llamadas D-Bus y a la señal de suspensión.
 
+mod fans;
 mod state;
 
 use futures_util::StreamExt;
@@ -8,9 +9,10 @@ use serde::Serialize;
 use state::{Saved, Store};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use tunemi_core::control::{self, parse_color, ControlError, Rgb, RgbMode};
+use tunemi_core::fan::{CurvePoint, FanCurves};
 use tunemi_core::{detect, Profile, Status, Sysfs};
 use zbus::zvariant::Value;
 use zbus::{fdo, interface, message::Header, Connection, Proxy};
@@ -27,6 +29,12 @@ struct Inner {
     saved: Mutex<Saved>,
     /// Falso solo en modo `--dev`.
     use_polkit: bool,
+    /// `None` si el equipo no tiene curvas de ventilador.
+    fan_curves: Option<FanCurves>,
+    /// Serializa toda operación sobre los ventiladores (ver `fans.rs`).
+    fan_guard: async_lock::Mutex<()>,
+    /// Verdadero mientras hay una curva propia activa (arma la vigilancia).
+    watchdog: (Mutex<bool>, Condvar),
 }
 
 impl Inner {
@@ -43,6 +51,12 @@ impl Inner {
                 eprintln!("no se pudo reaplicar el RGB: {e}");
             }
         }
+    }
+
+    /// Al reanudar: límite, RGB y curva del modo actual.
+    fn reapply_after_resume(&self) {
+        self.reapply();
+        self.apply_current_blocking("reanudación");
     }
 
     fn persist(&self, saved: &Saved) {
@@ -90,6 +104,35 @@ async fn authorize(inner: &Inner, conn: &Connection, hdr: &Header<'_>, action: &
     }
 }
 
+fn parse_mode(mode: &str) -> fdo::Result<Profile> {
+    Profile::from_kernel(mode).ok_or_else(|| fdo::Error::InvalidArgs(format!("modo desconocido: {mode}")))
+}
+
+async fn ppd_set(conn: &Connection, profile: Profile) -> fdo::Result<()> {
+    let ppd = Proxy::new(
+        conn,
+        "net.hadess.PowerProfiles",
+        "/net/hadess/PowerProfiles",
+        "net.hadess.PowerProfiles",
+    )
+    .await?;
+    ppd.set_property("ActiveProfile", profile.ppd_name()).await?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct FanReply<'a> {
+    available: bool,
+    fans: Vec<tunemi_core::fan::FanId>,
+    current_mode: Option<Profile>,
+    /// Curva propia funcionando ahora mismo.
+    active: bool,
+    locked_out: bool,
+    last_overheat: &'a Option<state::Overheat>,
+    factory: &'a std::collections::BTreeMap<Profile, std::collections::BTreeMap<tunemi_core::fan::FanId, Vec<CurvePoint>>>,
+    user: &'a std::collections::BTreeMap<Profile, Vec<CurvePoint>>,
+}
+
 #[derive(Serialize)]
 struct StatusReply<'a> {
     status: &'a Status,
@@ -119,21 +162,164 @@ impl Tunemi {
         #[zbus(connection)] conn: &Connection,
     ) -> fdo::Result<()> {
         authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-mode")).await?;
-        let profile = Profile::from_kernel(mode)
-            .ok_or_else(|| fdo::Error::InvalidArgs(format!("modo desconocido: {mode}")))?;
+        let profile = parse_mode(mode)?;
         let caps = detect(self.inner.sysfs.clone()).capabilities();
         if !caps.profiles.contains(&profile) {
             return Err(fdo::Error::NotSupported(format!("modo no disponible: {mode}")));
         }
-        let ppd = Proxy::new(
-            conn,
-            "net.hadess.PowerProfiles",
-            "/net/hadess/PowerProfiles",
-            "net.hadess.PowerProfiles",
-        )
-        .await?;
-        ppd.set_property("ActiveProfile", profile.ppd_name()).await?;
+        // La curva del nuevo modo la aplica el vigilante de platform_profile.
+        ppd_set(conn, profile).await
+    }
+
+    /// Curvas de fábrica, del usuario y estado de la vigilancia, en JSON.
+    fn get_fan_curves(&self) -> fdo::Result<String> {
+        let inner = &self.inner;
+        let fc = inner.fan_curves.as_ref();
+        let fans = fc.map(|f| f.fans()).unwrap_or_default();
+        let active = inner.is_armed();
+        let saved = inner.saved.lock().unwrap();
+        let reply = FanReply {
+            available: fc.is_some(),
+            active,
+            fans,
+            current_mode: inner.current_profile(),
+            locked_out: saved.fan.locked_out,
+            last_overheat: &saved.fan.last_overheat,
+            factory: &saved.fan.factory,
+            user: &saved.fan.user,
+        };
+        serde_json::to_string(&reply).map_err(|e| fdo::Error::Failed(e.to_string()))
+    }
+
+    /// Curva del usuario para `mode` (puntos °C, %). Se valida contra la curva
+    /// de fábrica de cada ventilador; si es el modo actual se aplica ya.
+    async fn set_fan_curve(
+        &self,
+        mode: &str,
+        points: Vec<(u8, u8)>,
+        #[zbus(header)] hdr: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> fdo::Result<()> {
+        authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-fan-curve")).await?;
+        let inner = &self.inner;
+        if inner.fan_curves.is_none() {
+            return Err(fdo::Error::NotSupported("curvas de ventilador".into()));
+        }
+        let profile = parse_mode(mode)?;
+        let points: Vec<CurvePoint> = points.into_iter().map(|(temp, percent)| CurvePoint { temp, percent }).collect();
+        let factory = inner.factory_for(profile).map_err(to_fdo)?;
+        let refs: Vec<&[CurvePoint]> = factory.iter().map(Vec::as_slice).collect();
+        tunemi_core::fan::validate_user_curve(&points, &refs).map_err(to_fdo)?;
+
+        let _g = inner.fan_guard.lock().await;
+        inner.clear_lockout().map_err(to_fdo)?;
+        {
+            let mut saved = inner.saved.lock().unwrap();
+            saved.fan.user.insert(profile, points);
+            inner.persist(&saved);
+        }
+        if inner.current_profile() == Some(profile) {
+            inner.apply_current_locked().map_err(to_fdo)?;
+        }
         Ok(())
+    }
+
+    /// Borra la curva del usuario de `mode`: vuelve a la de fábrica.
+    async fn reset_fan_curve(
+        &self,
+        mode: &str,
+        #[zbus(header)] hdr: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> fdo::Result<()> {
+        authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-fan-curve")).await?;
+        let inner = &self.inner;
+        let profile = parse_mode(mode)?;
+        let _g = inner.fan_guard.lock().await;
+        {
+            let mut saved = inner.saved.lock().unwrap();
+            saved.fan.user.remove(&profile);
+            inner.persist(&saved);
+        }
+        if inner.current_profile() == Some(profile) {
+            inner.apply_current_locked().map_err(to_fdo)?;
+        }
+        Ok(())
+    }
+
+    /// Tras un sobrecalentamiento, vuelve a permitir la curva propia (si la CPU
+    /// ya bajó de 85 °C) y la aplica.
+    async fn apply_fan_curves(
+        &self,
+        #[zbus(header)] hdr: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> fdo::Result<()> {
+        authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-fan-curve")).await?;
+        let _g = self.inner.fan_guard.lock().await;
+        self.inner.clear_lockout().map_err(to_fdo)?;
+        self.inner.apply_current_locked().map(|_| ()).map_err(to_fdo)
+    }
+
+    /// Recorre los modos, lee la curva de fábrica de cada uno y restaura el
+    /// modo original. Mientras tanto los ventiladores van con curva de fábrica.
+    async fn capture_factory_curves(
+        &self,
+        #[zbus(header)] hdr: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> fdo::Result<()> {
+        authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-fan-curve")).await?;
+        let inner = &self.inner;
+        if inner.fan_curves.is_none() {
+            return Err(fdo::Error::NotSupported("curvas de ventilador".into()));
+        }
+        let original = inner
+            .current_profile()
+            .ok_or_else(|| fdo::Error::NotSupported("no se puede leer el modo actual".into()))?;
+        let profiles = detect(inner.sysfs.clone()).capabilities().profiles;
+
+        let _g = inner.fan_guard.lock().await;
+        inner.restore_factory_locked().map_err(to_fdo)?;
+        eprintln!("captura de curvas de fábrica: inicio (modo original {})", original.label());
+
+        let mut captured = std::collections::BTreeMap::new();
+        let mut result: fdo::Result<()> = Ok(());
+        for p in profiles {
+            let step = async {
+                ppd_set(conn, p).await?;
+                fans::wait_profile(inner, p).await.map_err(to_fdo)?;
+                // Margen para que el firmware termine de cambiar de política.
+                async_io::Timer::after(std::time::Duration::from_secs(1)).await;
+                fans::read_factory_now(inner).map_err(to_fdo)
+            };
+            match step.await {
+                Ok(curves) => {
+                    captured.insert(p, curves.into_iter().collect());
+                }
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            }
+        }
+
+        // Restaurar siempre el modo original.
+        let restored = async {
+            ppd_set(conn, original).await?;
+            fans::wait_profile(inner, original).await.map_err(to_fdo)
+        }
+        .await;
+
+        if result.is_ok() {
+            let mut saved = inner.saved.lock().unwrap();
+            saved.fan.factory = captured;
+            inner.persist(&saved);
+            eprintln!("captura de curvas de fábrica: completa");
+        } else {
+            eprintln!("captura de curvas de fábrica: falló, no se guarda nada");
+        }
+        if let Err(e) = inner.apply_current_locked() {
+            eprintln!("ventiladores (tras captura): se usa la curva de fábrica: {e}");
+        }
+        result.and(restored)
     }
 
     /// Límite de carga, 20–100. Se guarda y se reaplica al iniciar y al reanudar.
@@ -201,7 +387,7 @@ async fn watch_resume(conn: &Connection, inner: Arc<Inner>) -> zbus::Result<()> 
             // El firmware necesita un instante tras despertar.
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(1));
-                inner.reapply();
+                inner.reapply_after_resume();
             });
         }
     }
@@ -210,6 +396,7 @@ async fn watch_resume(conn: &Connection, inner: Arc<Inner>) -> zbus::Result<()> 
 
 struct Args {
     dev: bool,
+    restore_factory: bool,
     sysfs_root: String,
     state_dir: PathBuf,
 }
@@ -217,27 +404,68 @@ struct Args {
 /// `--dev [raíz_sysfs] [dir_estado]`: bus de sesión y sin polkit, para pruebas sin root.
 fn parse_args() -> Args {
     let mut it = std::env::args().skip(1);
-    let dev = it.next().as_deref() == Some("--dev");
+    let first = it.next();
+    let dev = first.as_deref() == Some("--dev");
+    let restore_factory = first.as_deref() == Some("--restore-factory");
     if !dev {
-        return Args { dev, sysfs_root: "/".into(), state_dir: STATE_DIR.into() };
+        return Args { dev, restore_factory, sysfs_root: "/".into(), state_dir: STATE_DIR.into() };
     }
     Args {
         dev,
+        restore_factory,
         sysfs_root: it.next().unwrap_or_else(|| "/".into()),
         state_dir: it.next().map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("tunemi-dev")),
     }
 }
 
-fn main() -> zbus::Result<()> {
+/// `--restore-factory`: vuelve todos los ventiladores a la curva de fábrica y
+/// sale. Lo ejecuta systemd (ExecStopPost) siempre que el daemon termina.
+fn restore_factory_and_exit() -> std::process::ExitCode {
+    match FanCurves::find(&Sysfs::default()) {
+        None => std::process::ExitCode::SUCCESS,
+        Some(fc) => match fc.restore_factory() {
+            Ok(()) => {
+                eprintln!("ventiladores: curva de fábrica restaurada");
+                std::process::ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("ventiladores: no se pudo restaurar la curva de fábrica: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        },
+    }
+}
+
+fn main() -> std::process::ExitCode {
     let args = parse_args();
+    if args.restore_factory {
+        return restore_factory_and_exit();
+    }
+    match run(args) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("tunemi-daemon: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: Args) -> zbus::Result<()> {
     let store = Store::new(&args.state_dir);
+    let sysfs = Sysfs::new(&args.sysfs_root);
     let inner = Arc::new(Inner {
-        sysfs: Sysfs::new(&args.sysfs_root),
+        fan_curves: FanCurves::find(&sysfs),
+        sysfs,
         saved: Mutex::new(store.load()),
         store,
         use_polkit: !args.dev,
+        fan_guard: async_lock::Mutex::new(()),
+        watchdog: (Mutex::new(false), Condvar::new()),
     });
     inner.reapply();
+    fans::spawn_watchdog(inner.clone());
+    inner.apply_current_blocking("inicio");
+    fans::spawn_profile_watcher(inner.clone());
 
     zbus::block_on(async {
         let builder = if args.dev { zbus::connection::Builder::session()? } else { zbus::connection::Builder::system()? };
