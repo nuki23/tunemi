@@ -72,6 +72,16 @@ Fuente: `drivers/platform/x86/asus-wmi.c` (kernel master) y lectura del hardware
   - Vigilancia cada 5 s solo con curva propia activa: CPU > 95 °C (o sin lectura) → curva de fábrica, evento en el journal y en `state.toml` (`fan.last_overheat`, `fan.locked_out`). No se reaplica hasta `tunemi fan apply` o `fan set`, y solo si la CPU bajó de 85 °C.
   - `ExecStopPost=tunemi-daemon --restore-factory` (escribe `enable=2`) cubre parada, fallo, SIGKILL y apagado.
 
+## GUI y gráficas (hallazgos)
+
+- **El renderizador Vulkan de GTK (por defecto desde 4.16) despierta la NVIDIA** al crear la instancia y enumerar GPU (comprobado: `suspended → active` al abrir la ventana). `tunemi-gui` fija `GSK_RENDERER=gl` y `GDK_DISABLE=vulkan` antes de iniciar GTK si el usuario no eligió otro; con GL la NVIDIA sigue dormida.
+- Tener `/dev/nvidia*` abierto no impide que la NVIDIA se duerma (gnome-shell lo tiene abierto y queda `suspended`); lo que la despierta es inicializarla (NVML, Vulkan, CUDA). Aun así NVML se abre y se cierra en cada muestra.
+- gnome-shell aparece en los procesos gráficos de NVML aunque no la use: se excluye de "Usando la NVIDIA".
+- Intel sin privilegios: `perf_event_paranoid=4` impide el PMU de i915. Se usa la residencia en RC6 (`card*/gt/gt0/rc6_residency_ms`, uso = tiempo fuera de RC6) y `gt_act_freq_mhz` (0 = en reposo).
+- Apps por proceso: scope de systemd en formato XDG `app[-<lanzador>]-<id>[-<sufijo>].scope`; los `-` del id van escapados (`\x2d`), se separa antes de quitar el escape.
+- Gráfica Ahorro/Híbrido (`dgpu_disable`): escribirla con la NVIDIA en uso la desconecta en caliente y puede colgar el equipo. El daemon la guarda como pendiente y la escribe en `ExecStopPost=--on-stop` solo si el sistema se apaga (`systemctl is-system-running` = `stopping`); el servicio va `Before=systemd-user-sessions.service display-manager.service` para detenerse después de GDM y las sesiones. Se rechaza Ahorro con `gpu_mux_mode=0`.
+- Ayudas de desarrollo: `TUNEMI_BUS=session` (GUI y CLI contra `tunemi-daemon --dev <raíz> <estado>`; la GUI usa entonces el id `…Tunemi.Devel`), `TUNEMI_GLASS=0/1`, `TUNEMI_SNAPSHOT=archivo.png` (+ `TUNEMI_TAB=system`) guarda la ventana como imagen.
+
 ## Decisiones importantes
 
 - Ubuntu usa `power-profiles-daemon` para el modo de energía del menú de GNOME. Para no pelear con él, cambiar el modo a través de su API de D-Bus (`power-saver`/`balanced`/`performance` ↔ `quiet`/`balanced`/`performance`) en vez de escribir `platform_profile` directamente. Verificar cómo se comporta en Ubuntu 26.04.
