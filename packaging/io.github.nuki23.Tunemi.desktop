@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=tunemi
+GenericName=Control del portátil
+Comment=Modos de rendimiento, ventiladores, teclado, batería y gráfica
+Exec=tunemi-gui
+Icon=io.github.nuki23.Tunemi
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=asus;rendimiento;ventilador;fan;teclado;rgb;batería;gráfica;nvidia;
+StartupNotify=true
+SingleMainWindow=true
