@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Teclas especiales del TUF Gaming F16</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#78aeed}a:hover{color:#99c1f1}
+</style>
+</helmet>
+<div style="width: 760px; box-sizing: border-box; background: #2e2e2e; font-family: Inter, system-ui, sans-serif; color: #ffffff; padding: 28px; display: flex; flex-direction: column; gap: 16px; border-radius: 22px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 20px; font-weight: 700">Teclas especiales · ASUS TUF Gaming F16</span>
+    <span style="font-size: 13px; color: #c0c0c0">Qué hace cada una en Ubuntu y qué le toca a nuestra app</span>
+  </div>
+
+  <div style="display: flex; gap: 16px; font-size: 12px; color: #c0c0c0">
+    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #3584e4"></span>Nuestra app</span>
+    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #8a8a8a"></span>Ubuntu ya lo hace</span>
+  </div>
+
+  <div style="background: #3a3a3a; border-radius: 14px; overflow: hidden">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+      <div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #333333">
+        <span style="font-size: 13px; font-weight: 700">{{r.key}}</span>
+        <span style="font-size: 13px; color: #deddda">{{r.what}}</span>
+        <span style="justify-self: end; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 10px; background: {{r.bg}}; color: #ffffff">{{r.who}}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const app = (key, what) => ({ key, what, who: 'Nuestra app', bg: '#1c71d8' });
+    const sys = (key, what) => ({ key, what, who: 'Ubuntu', bg: '#5e5e5e' });
+    return { rows: [
+      app('Armoury Crate (arriba)', 'Abre o cierra ASUS Control en el centro'),
+      app('F5 Ventilador', 'El kernel cambia el modo; la app muestra el aviso y aplica la curva'),
+      app('F4 Aura', 'Cambia el efecto de luz (estático, respirar, ciclo, estrobo) con aviso'),
+      app('F2 / F3 Luz teclado', 'Ubuntu cambia el brillo; la app recuerda el nivel por modo'),
+      sys('Volumen − / +', 'Baja y sube el volumen con su aviso'),
+      sys('Micrófono', 'Silencia el micrófono'),
+      sys('F1', 'Silenciar el sonido'),
+      sys('F6', 'Captura de pantalla'),
+      sys('F7 / F8', 'Brillo de la pantalla'),
+      sys('F9', 'Cambiar de pantalla o proyectar'),
+      sys('F10', 'Activar o desactivar el touchpad'),
+      sys('F11 / F12', 'Suspender / modo avión'),
+      app('Tecla Copilot', 'Configurable: por ejemplo, abrir la terminal con Claude Code')
+    ] };
+  }
+}
+</script>
+</body>
+</html>

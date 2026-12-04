@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ASUS Control – uso del sistema</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#1a1a1a}
+button{font-family:inherit;cursor:pointer}
+a{color:#78aeed}a:hover{color:#99c1f1}
+</style>
+</helmet>
+<div style="width: 460px; min-height: 740px; box-sizing: border-box; background: #2e2e2e; color: #ffffff; font-family: Inter, system-ui, sans-serif; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <span style="font-size: 16px; font-weight: 700">ASUS Control</span>
+    <div style="display: flex; background: #3a3a3a; border-radius: 10px; padding: 3px">
+      <a href="Main.dc.html" style="height: 30px; padding: 0 12px; border-radius: 8px; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 600; display: flex; align-items: center">Control</a>
+      <span style="height: 30px; padding: 0 12px; border-radius: 8px; background: #1c71d8; font-size: 12px; font-weight: 600; display: flex; align-items: center">Sistema</span>
+    </div>
+  </div>
+
+  <div style="background: #3a3a3a; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px">
+    <sc-for list="{{bars}}" as="b" hint-placeholder-count="4">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="color: #c0c0c0">{{b.name}}</span><span style="font-weight: 600">{{b.value}}</span></div>
+        <div style="height: 8px; border-radius: 4px; background: #2e2e2e; overflow: hidden">
+          <div style="height: 8px; border-radius: 4px; width: {{b.pct}}; background: {{b.color}}"></div>
+        </div>
+      </div>
+    </sc-for>
+    <sc-if value="{{gpuSleeping}}" hint-placeholder-val="{{true}}">
+      <span style="font-size: 11px; color: #c0c0c0">La NVIDIA está dormida: no se consulta para no gastar batería.</span>
+    </sc-if>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+    <div style="background: #3a3a3a; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 12px; color: #c0c0c0">Consumo ahora</span>
+      <span style="font-size: 18px; font-weight: 700">{{watts}} W</span>
+    </div>
+    <div style="background: #3a3a3a; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 12px; color: #c0c0c0">Salud de batería</span>
+      <span style="font-size: 18px; font-weight: 700">92%</span>
+      <span style="font-size: 11px; color: #c0c0c0">214 ciclos · 74% cargada</span>
+    </div>
+  </div>
+
+  <div style="background: #3a3a3a; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 12px; font-weight: 700; color: #c0c0c0">Apps que más consumen</span>
+    <sc-for list="{{apps}}" as="p" hint-placeholder-count="3">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-weight: 600">{{p.name}}</span>
+          <span style="font-size: 11px; color: #c0c0c0">{{p.note}}</span>
+        </div>
+        <span style="font-size: 12px; color: #c0c0c0; text-align: right">CPU {{p.cpu}} · {{p.ram}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="background: #3a3a3a; border-radius: 14px; padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 13px; font-weight: 600">Usando la NVIDIA</span>
+      <span style="font-size: 12px; color: #c0c0c0">{{gpuUser}}</span>
+    </div>
+    <button onClick="{{toggleGame}}" style="flex-shrink: 0; height: 32px; padding: 0 12px; border: none; border-radius: 8px; background: #454545; color: #ffffff; font-size: 12px; font-weight: 600">{{demoLabel}}</button>
+  </div>
+
+  <span style="font-size: 11px; color: #c0c0c0; text-align: center">Estos datos solo se leen mientras esta ventana está abierta</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":460,"height":740}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { game: false }; }
+  renderVals() {
+    const g = this.state.game;
+    const bar = (name, value, pct, color) => ({ name, value, pct: pct + '%', color });
+    const bars = [
+      bar('Procesador', g ? '58%' : '12%', g ? 58 : 12, '#3584e4'),
+      bar('Memoria', g ? '14.2 de 32 GB' : '9.1 de 32 GB', g ? 44 : 28, '#3584e4'),
+      bar('Gráfica integrada', g ? '6%' : '9%', g ? 6 : 9, '#3584e4'),
+      bar('NVIDIA RTX 3050', g ? '87% · 4.9 de 6 GB' : 'Dormida', g ? 87 : 0, '#ff7800')
+    ];
+    const apps = g
+      ? [{ name: 'Fortnite', note: 'Usando la NVIDIA', cpu: '41%', ram: '5.2 GB' }, { name: 'Epic Games Launcher', note: 'En segundo plano', cpu: '4%', ram: '620 MB' }, { name: 'Firefox', note: 'En segundo plano', cpu: '3%', ram: '1.4 GB' }]
+      : [{ name: 'Android Studio', note: 'Ventana abierta', cpu: '6%', ram: '3.1 GB' }, { name: 'Firefox', note: 'Ventana abierta', cpu: '3%', ram: '1.4 GB' }, { name: 'Emulador de Android', note: 'Sin ventana visible', cpu: '2%', ram: '2.0 GB' }];
+    return {
+      bars, apps, gpuSleeping: !g, watts: g ? 96 : 14,
+      gpuUser: g ? 'Fortnite · Modo juego activó Turbo' : 'Ninguna app · ahorrando batería',
+      demoLabel: g ? 'Cerrar juego' : 'Simular juego',
+      toggleGame: () => this.setState({ game: !g })
+    };
+  }
+}
+</script>
+</body>
+</html>

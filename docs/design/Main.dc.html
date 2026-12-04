@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ASUS Control – ventana principal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+a{color:#78aeed}a:hover{color:#99c1f1}
+</style>
+</helmet>
+<div style="width: 460px; min-height: 1140px; box-sizing: border-box; background: {{rootBg}}; color: #ffffff; font-family: Inter, system-ui, sans-serif; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; backdrop-filter: {{blur}}; -webkit-backdrop-filter: {{blur}}; border: {{edge}}">
+
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <span style="font-size: 16px; font-weight: 700">ASUS Control</span>
+    <div style="display: flex; background: {{card}}; border-radius: 10px; padding: 3px">
+      <span style="height: 30px; padding: 0 12px; border-radius: 8px; background: #1c71d8; font-size: 12px; font-weight: 600; display: flex; align-items: center">Control</span>
+      <a href="Sistema.dc.html" style="height: 30px; padding: 0 12px; border-radius: 8px; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 600; display: flex; align-items: center">Sistema</a>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+    <sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+      <button onClick="{{m.pick}}" style="height: 68px; border-radius: 14px; border: none; background: {{m.bg}}; color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+        <sc-if value="{{m.isSil}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15zM5 19l7-7"></path></svg></sc-if>
+        <sc-if value="{{m.isEq}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"></path></svg></sc-if>
+        <sc-if value="{{m.isTur}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg></sc-if>
+        <span style="font-size: 12px; font-weight: 600">{{m.label}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+    <div style="background: {{card}}; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+      <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; color: #c0c0c0">CPU</span><span style="font-size: 18px; font-weight: 700">{{cpuTemp}}°</span></div>
+      <span style="font-size: 11px; color: #c0c0c0">Ventilador {{cpuFan}} RPM</span>
+    </div>
+    <div style="background: {{card}}; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+      <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; color: #c0c0c0">NVIDIA</span><span style="font-size: 18px; font-weight: 700">{{gpuTemp}}°</span></div>
+      <span style="font-size: 11px; color: #c0c0c0">Ventilador {{gpuFan}} RPM</span>
+    </div>
+  </div>
+
+  <div style="background: {{card}}; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <span style="font-size: 13px; font-weight: 600">Ventiladores</span>
+      <div style="display: flex; background: {{inset}}; border-radius: 10px; padding: 3px">
+        <button onClick="{{fanAuto}}" style="height: 30px; padding: 0 12px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; background: {{fanAutoBg}}; color: #ffffff">Del modo</button>
+        <button onClick="{{fanCustom}}" style="height: 30px; padding: 0 12px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; background: {{fanCustomBg}}; color: #ffffff">Mi curva</button>
+      </div>
+    </div>
+    <sc-if value="{{isAuto}}" hint-placeholder-val="{{false}}">
+      <span style="font-size: 12px; color: #c0c0c0">Los ventiladores usan la curva de ASUS del modo elegido y suben o bajan con la temperatura.</span>
+    </sc-if>
+    <sc-if value="{{isCustom}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="background: {{inset}}; border-radius: 10px; padding: 10px 10px 6px">
+          <svg width="100%" height="120" viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-label="Curva de temperatura y velocidad del ventilador">
+            <path d="M0 30H400M0 60H400M0 90H400" stroke="#454545" stroke-width="1"></path>
+            <polyline points="{{minLine}}" fill="none" stroke="#9a9a9a" stroke-width="2" stroke-dasharray="6 5"></polyline>
+            <polyline points="{{curveLine}}" fill="none" stroke="#78aeed" stroke-width="3" stroke-linejoin="round"></polyline>
+          </svg>
+          <div style="display: flex; justify-content: space-between; font-size: 11px; color: #c0c0c0; padding-top: 4px"><span>40°</span><span>60°</span><span>80°</span><span>95°</span></div>
+        </div>
+        <sc-for list="{{points}}" as="p" hint-placeholder-count="4">
+          <label style="display: flex; align-items: center; gap: 10px; font-size: 12px">
+            <span style="width: 34px; color: #c0c0c0">{{p.t}}°</span>
+            <input type="range" min="{{p.min}}" max="100" step="5" value="{{p.v}}" onChange="{{p.set}}" style="flex: 1; accent-color: #3584e4">
+            <span style="width: 38px; text-align: right; font-weight: 600">{{p.v}}%</span>
+          </label>
+        </sc-for>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+          <span style="font-size: 11px; color: #c0c0c0">Mínimo de ASUS para {{modeName}} (línea punteada): no se puede bajar de ahí. Sobre 90° siempre va al 100%.</span>
+          <button onClick="{{resetCurve}}" style="flex-shrink: 0; height: 30px; padding: 0 10px; border: none; border-radius: 8px; background: #454545; color: #ffffff; font-size: 12px; font-weight: 600">Restablecer</button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+
+  <div style="background: {{card}}; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c0c0c0" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h1M10 10h1M14 10h1M18 10h1M7 14h10"></path></svg>
+      <input type="range" min="0" max="3" value="{{kb}}" onChange="{{setKb}}" aria-label="Brillo del teclado" style="flex: 1; accent-color: #3584e4">
+      <span style="width: 44px; text-align: right; font-size: 12px; font-weight: 600">{{kbLabel}}</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; background: {{inset}}; border-radius: 10px; padding: 3px">
+      <sc-for list="{{effects}}" as="f" hint-placeholder-count="4">
+        <button onClick="{{f.pick}}" style="height: 30px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; background: {{f.bg}}; color: #ffffff">{{f.label}}</button>
+      </sc-for>
+    </div>
+    <div style="display: flex; justify-content: space-between">
+      <sc-for list="{{colors}}" as="c" hint-placeholder-count="6">
+        <button onClick="{{c.pick}}" aria-label="{{c.name}}" style="width: 44px; height: 30px; border-radius: 10px; background: {{c.hex}}; border: {{c.ring}}; box-sizing: border-box"></button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; background: {{card}}; border-radius: 12px; padding: 10px 12px">
+    <span style="font-size: 13px; font-weight: 600">Cuidar batería (80%)</span>
+    <button onClick="{{toggleBattery}}" aria-label="Cuidar batería" style="width: 44px; height: 26px; border-radius: 13px; border: none; background: {{batBg}}; position: relative; padding: 0">
+      <span style="position: absolute; top: 3px; left: {{batKnob}}; width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span>
+    </button>
+  </div>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; background: {{card}}; border-radius: 12px; padding: 8px 8px 8px 12px">
+    <span style="font-size: 13px; font-weight: 600">Gráfica</span>
+    <div style="display: flex; background: {{inset}}; border-radius: 10px; padding: 3px">
+      <sc-for list="{{gpuModes}}" as="g" hint-placeholder-count="2">
+        <button onClick="{{g.pick}}" style="height: 30px; padding: 0 12px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; background: {{g.bg}}; color: #ffffff">{{g.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="background: {{card}}; border-radius: 14px; overflow: hidden">
+    <div style="padding: 10px 12px 0; font-size: 12px; font-weight: 700; color: #c0c0c0">Automático</div>
+    <sc-for list="{{autos}}" as="a" hint-placeholder-count="2">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 13px; font-weight: 600">{{a.title}}</span>
+          <span style="font-size: 11px; color: #c0c0c0">{{a.sub}}</span>
+        </div>
+        <button onClick="{{a.toggle}}" aria-label="{{a.title}}" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; border: none; background: {{a.bg}}; position: relative; padding: 0">
+          <span style="position: absolute; top: 3px; left: {{a.knob}}; width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span>
+        </button>
+      </div>
+    </sc-for>
+  </div>
+
+  <span style="font-size: 11px; color: #c0c0c0; text-align: center">Tecla Armoury Crate para abrir o cerrar · F4 Aura cambia el efecto</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"glass":{"editor":"boolean","default":false},"$preview":{"width":460,"height":1140}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mode: 'eq', fan: 'custom', curve: [35, 50, 70, 95], kb: 2, color: 'blanco', bat: true, gpu: 'hib', autoCharger: true, gameMode: true, effect: 'est' }; }
+  renderVals() {
+    const s = this.state;
+    const g = !!this.props.glass;
+    const presets = { sil: [20, 35, 55, 85], eq: [30, 45, 65, 90], tur: [40, 60, 80, 100] };
+    const mins = presets[s.mode];
+    const names = { sil: 'Silencioso', eq: 'Equilibrado', tur: 'Turbo' };
+    const temps = { sil: [52, 2100, 48, 1900], eq: [64, 3200, 58, 3000], tur: [78, 5200, 71, 5000] }[s.mode];
+    const on = '#1c71d8', off = 'transparent';
+    const modes = [['sil', 'Silencioso'], ['eq', 'Equilibrado'], ['tur', 'Turbo']].map(([id, label]) => ({
+      label, bg: s.mode === id ? on : (g ? 'rgba(255,255,255,0.12)' : '#454545'), isSil: id === 'sil', isEq: id === 'eq', isTur: id === 'tur',
+      pick: () => this.setState({ mode: id, curve: presets[id].slice() })
+    }));
+    const ts = [50, 65, 75, 85];
+    const points = ts.map((t, i) => ({ t, v: s.curve[i], min: mins[i], set: (e) => { const c = s.curve.slice(); c[i] = Math.max(mins[i], Number(e.target.value)); this.setState({ curve: c }); } }));
+    const x = (t) => Math.round(((t - 40) / 55) * 400);
+    const y = (v) => Math.round(115 - v * 1.1);
+    const line = (vals) => ['0,' + y(vals[0])].concat(ts.map((t, i) => x(t) + ',' + y(vals[i]))).concat([x(90) + ',' + y(100), '400,' + y(100)]).join(' ');
+    const curveLine = line(s.curve), minLine = line(mins);
+    const avg = s.curve[2];
+    const colors = [['blanco', '#ffffff'], ['azul', '#3584e4'], ['morado', '#9141ac'], ['rojo', '#e01b24'], ['naranja', '#ff7800'], ['verde', '#33d17a']]
+      .map(([name, hex]) => ({ name, hex, ring: s.color === name ? '3px solid #99c1f1' : (g ? '3px solid transparent' : '3px solid #3a3a3a'), pick: () => this.setState({ color: name }) }));
+    const gpuModes = [['aho', 'Ahorro'], ['hib', 'Híbrido']].map(([id, label]) => ({ label, bg: s.gpu === id ? on : off, pick: () => this.setState({ gpu: id }) }));
+    return {
+      rootBg: g ? 'rgba(30,30,30,0.55)' : '#2e2e2e', card: g ? 'rgba(255,255,255,0.08)' : '#3a3a3a', inset: g ? 'rgba(0,0,0,0.25)' : '#2e2e2e',
+      blur: g ? 'blur(28px) saturate(140%)' : 'none', edge: g ? '1px solid rgba(255,255,255,0.12)' : '1px solid transparent',
+      modes, points, curveLine, minLine, colors, gpuModes,
+      effects: [['est', 'Estático'], ['res', 'Respirar'], ['cic', 'Ciclo'], ['est2', 'Estrobo']].map(([id, label]) => ({ label, bg: s.effect === id ? on : off, pick: () => this.setState({ effect: id }) })),
+      autos: [
+        ['autoCharger', 'Según el cargador', 'Silencioso con batería, Equilibrado al enchufar'],
+        ['gameMode', 'Modo juego', 'Turbo al abrir un juego; vuelve al modo anterior al cerrarlo']
+      ].map(([k, title, sub]) => ({ title, sub, bg: s[k] ? on : '#5e5e5e', knob: s[k] ? '21px' : '3px', toggle: () => this.setState({ [k]: !s[k] }) })),
+      modeName: names[s.mode], resetCurve: () => this.setState({ curve: mins.slice() }),
+      cpuTemp: temps[0], gpuTemp: temps[2],
+      cpuFan: s.fan === 'custom' ? avg * 55 : temps[1], gpuFan: s.fan === 'custom' ? avg * 52 : temps[3],
+      isAuto: s.fan === 'auto', isCustom: s.fan === 'custom',
+      fanAutoBg: s.fan === 'auto' ? on : off, fanCustomBg: s.fan === 'custom' ? on : off,
+      fanAuto: () => this.setState({ fan: 'auto' }), fanCustom: () => this.setState({ fan: 'custom' }),
+      kb: s.kb, kbLabel: ['Off', 'Bajo', 'Medio', 'Alto'][s.kb], setKb: (e) => this.setState({ kb: Number(e.target.value) }),
+      batBg: s.bat ? on : '#5e5e5e', batKnob: s.bat ? '21px' : '3px', toggleBattery: () => this.setState({ bat: !s.bat })
+    };
+  }
+}
+</script>
+</body>
+</html>

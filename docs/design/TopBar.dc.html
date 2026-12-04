@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ASUS Control – menú de la barra superior</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+a{color:#78aeed}a:hover{color:#99c1f1}
+</style>
+</helmet>
+<div style="width: 760px; height: 560px; box-sizing: border-box; background: #3d3846; font-family: Inter, system-ui, sans-serif; color: #ffffff; position: relative; overflow: hidden">
+
+  <div style="height: 34px; background: #000000; display: flex; align-items: center; justify-content: space-between; padding: 0 12px">
+    <span style="font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 12px">Actividades</span>
+    <span style="font-size: 13px; font-weight: 600">jue 3 dic  00:15</span>
+    <div style="display: flex; align-items: center; gap: 6px">
+      <span style="display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; background: #3a3a3a">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg>
+        <span style="font-size: 12px; font-weight: 600">64°</span>
+      </span>
+      <span style="display: flex; align-items: center; gap: 10px; padding: 4px 10px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0"></path><circle cx="12" cy="20" r="1"></circle></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>
+        <svg width="20" height="16" viewBox="0 0 28 16" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><rect x="1" y="2" width="22" height="12" rx="3"></rect><rect x="4" y="5" width="12" height="6" fill="#ffffff" stroke="none"></rect><path d="M26 6v4"></path></svg>
+      </span>
+    </div>
+  </div>
+
+  <div style="position: absolute; top: 44px; right: 96px; width: 340px; background: #2e2e2e; border-radius: 20px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.45)">
+
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <span style="font-size: 15px; font-weight: 700">ASUS Control</span>
+      <span style="font-size: 12px; color: #c0c0c0">Batería 74%</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <button style="height: 64px; border-radius: 14px; border: none; background: #3a3a3a; color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15zM5 19l7-7"></path></svg>
+        <span style="font-size: 12px; font-weight: 600">Silencioso</span>
+      </button>
+      <button style="height: 64px; border-radius: 14px; border: none; background: #1c71d8; color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"></path></svg>
+        <span style="font-size: 12px; font-weight: 600">Equilibrado</span>
+      </button>
+      <button style="height: 64px; border-radius: 14px; border: none; background: #3a3a3a; color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg>
+        <span style="font-size: 12px; font-weight: 600">Turbo</span>
+      </button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <div style="background: #3a3a3a; border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center">
+        <span style="font-size: 12px; color: #c0c0c0">CPU</span><span style="font-size: 15px; font-weight: 700">64°</span>
+      </div>
+      <div style="background: #3a3a3a; border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center">
+        <span style="font-size: 12px; color: #c0c0c0">NVIDIA</span><span style="font-size: 15px; font-weight: 700">58°</span>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 12px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c0c0c0" stroke-width="1.8" aria-label="Luz del teclado" role="img"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h1M10 10h1M14 10h1M18 10h1M7 14h10"></path></svg>
+      <input type="range" min="0" max="3" value="2" aria-label="Brillo del teclado" style="flex: 1; accent-color: #3584e4">
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; background: #3a3a3a; border-radius: 12px; padding: 10px 12px">
+      <span style="font-size: 13px; font-weight: 600">Cuidar batería (80%)</span>
+      <span style="width: 44px; height: 26px; border-radius: 13px; background: #1c71d8; position: relative; display: block">
+        <span style="position: absolute; top: 3px; left: 21px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span>
+      </span>
+    </div>
+
+    <button style="height: 40px; border-radius: 12px; border: none; background: #454545; color: #ffffff; font-size: 13px; font-weight: 600">Abrir panel completo</button>
+  </div>
+
+  <div style="position: absolute; left: 32px; bottom: 32px; width: 300px; font-size: 13px; line-height: 1.5; color: #ffffff">
+    Clic en el ícono del rayo (con la temperatura) para abrir este menú rápido. El botón ASUS del teclado abre la ventana completa en el centro.
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
