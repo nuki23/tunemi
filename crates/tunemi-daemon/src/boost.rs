@@ -81,8 +81,11 @@ impl Inner {
     }
 
     pub async fn boost_status(&self) -> BoostStatus {
-        let conn = self.conn.get();
-        let available = !self.dev && match conn {
+        // En modo dev el daemon está en el bus de sesión: el estado se lee de
+        // systemd del sistema (solo lectura; en dev nunca se cambia nada).
+        let system = if self.dev { Connection::system().await.ok() } else { None };
+        let conn = system.as_ref().or(self.conn.get());
+        let available = match conn {
             Some(c) => unit_available(c).await,
             None => false,
         };
