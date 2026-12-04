@@ -16,7 +16,7 @@ mod ui;
 
 use adw::prelude::*;
 use gtk::{gdk, glib};
-use tunemi_core::{detect, Sysfs};
+use tunemi_core::Sysfs;
 
 const APP_ID: &str = "io.github.nuki23.Tunemi";
 const REFRESH_SECS: u32 = 2;
@@ -67,7 +67,7 @@ fn is_hidden(win: &adw::ApplicationWindow) -> bool {
 fn build_window(app: &adw::Application) {
     let glass = style::load();
     let sysfs = Sysfs::default();
-    let title = if detect(sysfs.clone()).name() == "ASUS" { "ASUS Control" } else { "tunemi" };
+    let title = "TuneMi";
 
     let win = adw::ApplicationWindow::builder()
         .application(app)

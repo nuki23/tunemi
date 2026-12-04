@@ -49,7 +49,7 @@ Referencia visual para la interfaz GTK4 + libadwaita. Los archivos `.dc.html` de
 
 ## Estructura de la pestaña Control (de arriba a abajo)
 
-1. Encabezado: "ASUS Control" (o "tunemi") a la izquierda; selector "Control | Sistema" a la derecha.
+1. Encabezado: "TuneMi" a la izquierda; selector "Control | Sistema" a la derecha.
 2. Tres botones de modo (68 px de alto) con ícono: Silencioso (hoja), Equilibrado (balanza), Turbo (rayo).
 3. Dos tarjetas: CPU y NVIDIA (temperatura grande + "Ventilador N RPM").
 4. Ventiladores: título + selector "Del modo | Mi curva". En "Mi curva": gráfica 120 px de alto (fábrica punteada, usuario sólida), eje 40°–95°, 4 controles por punto (50°, 65°, 75°, 85°) con mínimo = curva de fábrica, nota "Mínimo de ASUS… Sobre 90° siempre va al 100 %" y botón "Restablecer".

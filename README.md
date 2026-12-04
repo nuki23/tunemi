@@ -1,4 +1,4 @@
-# tunemi
+# TuneMi
 
 Control del portátil para Ubuntu, al estilo de G-Helper: modos de rendimiento, curvas de ventilador, luz y RGB del teclado, límite de carga, modo de la gráfica y uso del sistema. Escrito en Rust. Parte de la familia Mimi.
 
@@ -20,7 +20,7 @@ cargo build --release
 sudo scripts/install.sh            # desinstalar: sudo scripts/install.sh --uninstall
 ```
 
-Después, abre **tunemi** desde el menú de aplicaciones o ejecuta `tunemi-gui`. Si la ventana ya está abierta, volver a ejecutarla la cierra (pensado para la tecla Armoury Crate). `Esc` también la cierra.
+Después, abre **TuneMi** desde el menú de aplicaciones o ejecuta `tunemi-gui`. Si la ventana ya está abierta, volver a ejecutarla la cierra (pensado para la tecla Armoury Crate). `Esc` también la cierra.
 
 ## Ventana
 
@@ -35,12 +35,12 @@ La ventana solo lee datos mientras está abierta, y solo de la pestaña visible,
 
 ## Desenfoque con Blur my Shell
 
-Si la extensión [Blur my Shell](https://github.com/aunetx/blur-my-shell) está habilitada, tunemi usa un fondo semitransparente ("modo vidrio"). Si no, usa un fondo sólido. Para que el fondo se vea desenfocado:
+Si la extensión [Blur my Shell](https://github.com/aunetx/blur-my-shell) está habilitada, TuneMi usa un fondo semitransparente ("modo vidrio"). Si no, usa un fondo sólido. Para que el fondo se vea desenfocado:
 
 1. Abre la configuración de Blur my Shell (desde *Extensiones* o `gnome-extensions prefs blur-my-shell@aunetx`).
 2. Ve a la pestaña **Aplicaciones** y activa el desenfoque de aplicaciones.
 3. En la **lista blanca**, añade `io.github.nuki23.Tunemi` (el id de la app, que en Wayland es también su clase de ventana).
-4. Cierra y vuelve a abrir tunemi.
+4. Cierra y vuelve a abrir TuneMi.
 
 Para forzar un modo sin tocar la extensión: `TUNEMI_GLASS=1 tunemi-gui` (vidrio) o `TUNEMI_GLASS=0 tunemi-gui` (sólido).
 

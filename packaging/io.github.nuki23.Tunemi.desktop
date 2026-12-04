@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=tunemi
+Name=TuneMi
 GenericName=Control del portátil
 Comment=Modos de rendimiento, ventiladores, teclado, batería y gráfica
 Exec=tunemi-gui
