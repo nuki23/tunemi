@@ -1,0 +1,23 @@
+[Unit]
+Description=tunemi: control del portátil (modos, batería y teclado)
+Documentation=https://github.com/nuki23/tunemi
+
+[Service]
+Type=dbus
+BusName=io.github.nuki23.Tunemi
+ExecStart=/usr/local/bin/tunemi-daemon
+StateDirectory=tunemi
+Restart=on-failure
+
+# Endurecimiento (sysfs debe seguir siendo escribible, por eso no hay ProtectSystem=strict)
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
