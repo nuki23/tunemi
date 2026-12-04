@@ -18,8 +18,8 @@ impl Asus {
         Self { base: Generic::new(sysfs) }
     }
 
-    fn has(&self, file: &str) -> bool {
-        self.base.sysfs.exists(&format!("{WMI}/{file}"))
+    fn has(&self, attr: &str) -> bool {
+        crate::firmware_attr::exists(&self.base.sysfs, attr)
     }
 
     fn has_fan_curves(&self) -> bool {
@@ -73,8 +73,10 @@ impl Laptop for Asus {
     }
 
     fn gpu_switch(&self) -> Option<GpuSwitch> {
-        let dgpu_disabled = self.base.sysfs.read_parse::<u8>(&format!("{WMI}/dgpu_disable"))? == 1;
-        let mux_discrete = self.base.sysfs.read_parse::<u8>(&format!("{WMI}/gpu_mux_mode")).map(|m| m == 0);
+        use crate::firmware_attr::read_parse;
+        let s = &self.base.sysfs;
+        let dgpu_disabled = read_parse::<u8>(s, "dgpu_disable")? == 1;
+        let mux_discrete = read_parse::<u8>(s, "gpu_mux_mode").map(|m| m == 0);
         Some(GpuSwitch { dgpu_disabled, mux_discrete })
     }
 }

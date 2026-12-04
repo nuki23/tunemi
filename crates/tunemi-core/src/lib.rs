@@ -6,6 +6,7 @@
 pub mod backend;
 pub mod control;
 pub mod fan;
+pub mod firmware_attr;
 pub mod sysfs;
 pub mod types;
 

@@ -109,8 +109,6 @@ impl GpuMode {
     }
 }
 
-const DGPU_DISABLE: &str = "/sys/devices/platform/asus-nb-wmi/dgpu_disable";
-
 /// Comprueba que se puede pasar a `mode`.
 pub fn check_gpu_mode(switch: Option<&crate::GpuSwitch>, mode: GpuMode) -> Result<(), ControlError> {
     let switch = switch.ok_or(ControlError::Unsupported("cambio de gráfica"))?;
@@ -128,7 +126,7 @@ pub fn write_gpu_mode(sysfs: &Sysfs, mode: GpuMode) -> Result<(), ControlError> 
     let switch = crate::detect(sysfs.clone()).gpu_switch();
     check_gpu_mode(switch.as_ref(), mode)?;
     let v = if mode == GpuMode::Eco { "1" } else { "0" };
-    sysfs.write(DGPU_DISABLE, v).map_err(io_err)
+    crate::firmware_attr::write(sysfs, "dgpu_disable", v).map_err(io_err)
 }
 
 /// Parsea "RRGGBB" o "#RRGGBB".

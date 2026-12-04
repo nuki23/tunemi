@@ -107,3 +107,36 @@ fn gpu_mode_checks_mux() {
     assert!(check_gpu_mode(None, GpuMode::Hybrid).is_err());
     fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn firmware_attributes_preferred_with_legacy_fallback() {
+    use tunemi_core::firmware_attr;
+    let d = std::env::temp_dir().join(format!("tunemi-fwattr-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    let wmi = "sys/devices/platform/asus-nb-wmi";
+    let fa = "sys/class/firmware-attributes/asus-armoury/attributes";
+    w(&d, &format!("{wmi}/dgpu_disable"), "0\n");
+    w(&d, &format!("{wmi}/gpu_mux_mode"), "1\n");
+    w(&d, &format!("{wmi}/nv_dynamic_boost"), "5\n");
+    w(&d, &format!("{fa}/dgpu_disable/current_value"), "1\n");
+    w(&d, &format!("{fa}/gpu_mux_mode/current_value"), "1\n");
+    let s = Sysfs::new(&d);
+
+    // La ruta nueva manda.
+    assert_eq!(firmware_attr::read(&s, "dgpu_disable").as_deref(), Some("1"));
+    assert!(tunemi_core::detect(s.clone()).gpu_switch().unwrap().dgpu_disabled);
+    write_gpu_mode(&s, GpuMode::Hybrid).unwrap();
+    assert_eq!(read(&d, &format!("{fa}/dgpu_disable/current_value")), "0");
+    assert_eq!(read(&d, &format!("{wmi}/dgpu_disable")), "0", "la antigua no se toca");
+
+    // Sin ruta nueva: la antigua.
+    assert_eq!(firmware_attr::read_parse::<u8>(&s, "nv_dynamic_boost"), Some(5));
+    assert_eq!(firmware_attr::range(&s, "nv_dynamic_boost"), None);
+    w(&d, &format!("{fa}/nv_dynamic_boost/min_value"), "5\n");
+    w(&d, &format!("{fa}/nv_dynamic_boost/max_value"), "25\n");
+    w(&d, &format!("{fa}/nv_dynamic_boost/current_value"), "10\n");
+    assert_eq!(firmware_attr::range(&s, "nv_dynamic_boost"), Some((5, 25)));
+    assert!(firmware_attr::exists(&s, "nv_dynamic_boost"));
+    assert!(!firmware_attr::exists(&s, "panel_od"));
+    fs::remove_dir_all(&d).unwrap();
+}
