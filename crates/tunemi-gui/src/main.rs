@@ -25,8 +25,10 @@ const REFRESH_SECS: u32 = 2;
 /// las GPU: eso despierta la NVIDIA (comprobado en el TUF F16). Con OpenGL se
 /// queda en la Intel. Solo si el usuario no eligió otro renderizador.
 fn avoid_waking_dgpu() {
-    if std::env::var_os("GSK_RENDERER").is_none() {
-        std::env::set_var("GSK_RENDERER", "gl");
+    // "ngl" es el nombre antiguo de "gl" (GTK avisa si se usa).
+    match std::env::var("GSK_RENDERER").as_deref() {
+        Err(_) | Ok("ngl") => std::env::set_var("GSK_RENDERER", "gl"),
+        Ok(_) => {}
     }
     if std::env::var_os("GDK_DISABLE").is_none() {
         std::env::set_var("GDK_DISABLE", "vulkan");
@@ -72,7 +74,7 @@ fn build_window(app: &adw::Application) {
     let win = adw::ApplicationWindow::builder()
         .application(app)
         .title(title)
-        .default_width(460)
+        .default_width(780)
         .resizable(false)
         .build();
     win.add_css_class("tunemi");
@@ -81,7 +83,7 @@ fn build_window(app: &adw::Application) {
 
     let toasts = adw::ToastOverlay::new();
     let root = ui::vbox(0);
-    root.set_size_request(460, -1);
+    root.set_size_request(780, -1);
 
     // Encabezado: título y selector de pestaña. Se puede arrastrar la ventana desde aquí.
     let header = ui::hbox(8);
