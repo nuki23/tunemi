@@ -1,7 +1,63 @@
 use std::process::ExitCode;
 use tunemi_core::{detect, Status, Sysfs};
 
-const USAGE: &str = "Uso: tunemi <comando>\n\nComandos:\n  status    Muestra modo, temperaturas, ventiladores, batería y teclado\n  help      Muestra esta ayuda";
+const USAGE: &str = "Uso: tunemi <comando>
+
+Comandos:
+  status                         Muestra modo, temperaturas, ventiladores, batería y teclado
+  mode <silencioso|equilibrado|turbo>
+                                 Cambia el modo de rendimiento (necesita el daemon)
+  battery-limit <20-100>         Límite de carga de la batería
+  kbd <0-3>                      Brillo de la luz del teclado
+  rgb <modo> <color> [velocidad] Modo de hardware (fijo|respiracion|ciclo|estroboscopico),
+                                 color RRGGBB y velocidad 0-2 (por defecto 1)
+  help                           Muestra esta ayuda";
+
+const BUS_NAME: &str = "io.github.nuki23.Tunemi";
+const OBJECT_PATH: &str = "/io/github/nuki23/Tunemi";
+const INTERFACE: &str = "io.github.nuki23.Tunemi1";
+
+/// Llama a un método del daemon. `TUNEMI_BUS=session` usa el bus de sesión (pruebas).
+fn call<B>(method: &str, body: &B) -> Result<(), String>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    let conn = if std::env::var("TUNEMI_BUS").as_deref() == Ok("session") {
+        zbus::blocking::Connection::session()
+    } else {
+        zbus::blocking::Connection::system()
+    }
+    .map_err(|e| format!("no se pudo conectar a D-Bus: {e}"))?;
+    conn.call_method(Some(BUS_NAME), OBJECT_PATH, Some(INTERFACE), method, body)
+        .map(|_| ())
+        .map_err(|e| match e {
+            zbus::Error::MethodError(name, desc, _) => match name.as_str() {
+                "org.freedesktop.DBus.Error.ServiceUnknown" => {
+                    "el daemon no está en marcha (systemctl status tunemi-daemon)".to_string()
+                }
+                _ => desc.unwrap_or_else(|| name.to_string()),
+            },
+            other => other.to_string(),
+        })
+}
+
+fn finish(r: Result<(), String>, ok_msg: &str) -> ExitCode {
+    match r {
+        Ok(()) => {
+            println!("{ok_msg}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn usage_error(msg: &str) -> ExitCode {
+    eprintln!("{msg}\n\n{USAGE}");
+    ExitCode::from(2)
+}
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -9,6 +65,36 @@ fn main() -> ExitCode {
         Some("status") => {
             print_status(&detect(Sysfs::default()).status());
             ExitCode::SUCCESS
+        }
+        Some("mode") => {
+            let (kernel, label) = match args.next().as_deref() {
+                Some("silencioso" | "quiet") => ("quiet", "Silencioso"),
+                Some("equilibrado" | "balanced") => ("balanced", "Equilibrado"),
+                Some("turbo" | "performance") => ("performance", "Turbo"),
+                _ => return usage_error("Modo no válido: usa silencioso, equilibrado o turbo"),
+            };
+            finish(call("SetMode", &(kernel,)), &format!("Modo: {label}"))
+        }
+        Some("battery-limit") => match args.next().and_then(|a| a.parse::<u8>().ok()) {
+            Some(n) => finish(call("SetBatteryLimit", &(n,)), &format!("Límite de carga: {n} %")),
+            None => usage_error("Indica un número entre 20 y 100"),
+        },
+        Some("kbd") => match args.next().and_then(|a| a.parse::<u32>().ok()) {
+            Some(n) => finish(call("SetKeyboardBrightness", &(n,)), &format!("Brillo del teclado: {n}")),
+            None => usage_error("Indica el brillo (0-3)"),
+        },
+        Some("rgb") => {
+            let (Some(mode), Some(color)) = (args.next(), args.next()) else {
+                return usage_error("Faltan argumentos: tunemi rgb <modo> <color>");
+            };
+            let speed = match args.next() {
+                None => 1u8,
+                Some(a) => match a.parse() {
+                    Ok(v) => v,
+                    Err(_) => return usage_error("La velocidad es un número de 0 a 2"),
+                },
+            };
+            finish(call("SetRgb", &(mode.as_str(), color.as_str(), speed)), "RGB aplicado")
         }
         None | Some("help" | "-h" | "--help") => {
             println!("{USAGE}");

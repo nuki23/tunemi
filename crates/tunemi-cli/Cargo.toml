@@ -10,6 +10,6 @@ name = "tunemi"
 path = "src/main.rs"
 
 [dependencies]
-serde_json = "1.0.154"
+serde = "1.0.229"
 tunemi-core = { path = "../tunemi-core" }
 zbus = "5"
