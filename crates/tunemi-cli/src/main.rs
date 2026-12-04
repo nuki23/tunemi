@@ -1,3 +1,5 @@
+mod fan;
+
 use std::process::ExitCode;
 use tunemi_core::{detect, Status, Sysfs};
 
@@ -11,14 +13,27 @@ Comandos:
   kbd <0-3>                      Brillo de la luz del teclado
   rgb <modo> <color> [velocidad] Modo de hardware (fijo|respiracion|ciclo|estroboscopico),
                                  color RRGGBB y velocidad 0-2 (por defecto 1)
+  fan show                       Curvas de fábrica, propias y estado de la vigilancia
+  fan capture [-y]               Lee las curvas de fábrica de los tres modos (una vez)
+  fan set <modo> <temp:%,...>    Curva propia, ej. 45:20,60:45,75:80,88:100
+  fan reset <modo>               Vuelve a la curva de fábrica en ese modo
+  fan apply                      Reactiva la curva propia tras un sobrecalentamiento
   help                           Muestra esta ayuda";
 
 const BUS_NAME: &str = "io.github.nuki23.Tunemi";
 const OBJECT_PATH: &str = "/io/github/nuki23/Tunemi";
 const INTERFACE: &str = "io.github.nuki23.Tunemi1";
 
+/// Llama a un método del daemon sin esperar datos de vuelta.
+pub(crate) fn call<B>(method: &str, body: &B) -> Result<(), String>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    call_reply(method, body).map(|_| ())
+}
+
 /// Llama a un método del daemon. `TUNEMI_BUS=session` usa el bus de sesión (pruebas).
-fn call<B>(method: &str, body: &B) -> Result<(), String>
+pub(crate) fn call_reply<B>(method: &str, body: &B) -> Result<zbus::Message, String>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
@@ -29,7 +44,6 @@ where
     }
     .map_err(|e| format!("no se pudo conectar a D-Bus: {e}"))?;
     conn.call_method(Some(BUS_NAME), OBJECT_PATH, Some(INTERFACE), method, body)
-        .map(|_| ())
         .map_err(|e| match e {
             zbus::Error::MethodError(name, desc, _) => match name.as_str() {
                 "org.freedesktop.DBus.Error.ServiceUnknown" => {
@@ -41,7 +55,7 @@ where
         })
 }
 
-fn finish(r: Result<(), String>, ok_msg: &str) -> ExitCode {
+pub(crate) fn finish(r: Result<(), String>, ok_msg: &str) -> ExitCode {
     match r {
         Ok(()) => {
             println!("{ok_msg}");
@@ -54,7 +68,7 @@ fn finish(r: Result<(), String>, ok_msg: &str) -> ExitCode {
     }
 }
 
-fn usage_error(msg: &str) -> ExitCode {
+pub(crate) fn usage_error(msg: &str) -> ExitCode {
     eprintln!("{msg}\n\n{USAGE}");
     ExitCode::from(2)
 }
@@ -96,6 +110,7 @@ fn main() -> ExitCode {
             };
             finish(call("SetRgb", &(mode.as_str(), color.as_str(), speed)), "RGB aplicado")
         }
+        Some("fan") => fan::run(args.collect()),
         None | Some("help" | "-h" | "--help") => {
             println!("{USAGE}");
             ExitCode::SUCCESS
