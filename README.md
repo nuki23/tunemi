@@ -24,8 +24,10 @@ Después, abre **TuneMi** desde el menú de aplicaciones o ejecuta `tunemi-gui`.
 
 ## Ventana
 
-- **Control**: modo (Silencioso, Equilibrado, Turbo), temperaturas, curva de ventilador, teclado, cuidado de batería (80 %) y gráfica (Ahorro o Híbrido).
-- **Sistema**: uso de CPU, memoria, gráfica integrada y NVIDIA; consumo, salud de la batería, las apps que más consumen y qué app usa la NVIDIA.
+- **Control**: modo (Silencioso, Equilibrado, Turbo), temperaturas, curva de ventilador, teclado, cuidado de batería (80 %), gráfica (Ahorro o Híbrido) y Dynamic Boost.
+- **Sistema**: uso de CPU, memoria, gráfica integrada y NVIDIA; consumo, salud de la batería, las apps que más consumen, qué app usa la NVIDIA y qué procesos la mantienen despierta.
+
+**Dynamic Boost** (nvidia-powerd) pasa energía del procesador a la NVIDIA para más FPS, pero la mantiene despierta y gasta batería. En automático, el servicio lo enciende solo en Turbo con cargador (en Equilibrado, solo con un juego abierto, cuando llegue el modo juego) y lo apaga con batería. Se puede forzar en *Siempre* o *Apagado*.
 
 La ventana solo lee datos mientras está abierta, y solo de la pestaña visible, cada 2 s. La NVIDIA no se consulta si está dormida, para no despertarla.
 
@@ -35,14 +37,14 @@ La ventana solo lee datos mientras está abierta, y solo de la pestaña visible,
 
 ## Desenfoque con Blur my Shell
 
-Si la extensión [Blur my Shell](https://github.com/aunetx/blur-my-shell) está habilitada, TuneMi usa un fondo semitransparente ("modo vidrio"). Si no, usa un fondo sólido. Para que el fondo se vea desenfocado:
+TuneMi sigue el tema claro u oscuro de GNOME. El desenfoque lo hace [Blur my Shell](https://github.com/aunetx/blur-my-shell) (el compositor), no la app: TuneMi usa un fondo semitransparente solo si Blur my Shell está desenfocando su ventana. Si no, usa un fondo sólido. Para activarlo:
 
 1. Abre la configuración de Blur my Shell (desde *Extensiones* o `gnome-extensions prefs blur-my-shell@aunetx`).
 2. Ve a la pestaña **Aplicaciones** y activa el desenfoque de aplicaciones.
 3. En la **lista blanca**, añade `io.github.nuki23.Tunemi` (el id de la app, que en Wayland es también su clase de ventana).
 4. Cierra y vuelve a abrir TuneMi.
 
-Para forzar un modo sin tocar la extensión: `TUNEMI_GLASS=1 tunemi-gui` (vidrio) o `TUNEMI_GLASS=0 tunemi-gui` (sólido).
+El tinte se ajusta al brillo y al sigma de esa pestaña. Para forzar un modo: `TUNEMI_GLASS=1 tunemi-gui` (vidrio) o `TUNEMI_GLASS=0 tunemi-gui` (sólido).
 
 ## Línea de comandos
 
