@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-/// Acceso de solo lectura a sysfs con raíz configurable.
+/// Acceso a sysfs con raíz configurable.
 #[derive(Debug, Clone)]
 pub struct Sysfs {
     root: PathBuf,
@@ -35,6 +35,11 @@ impl Sysfs {
 
     pub fn read_parse<T: FromStr>(&self, p: &str) -> Option<T> {
         self.read(p)?.parse().ok()
+    }
+
+    /// Escribe `value` en `p`. Solo lo usa el daemon (módulo `control`).
+    pub fn write(&self, p: &str, value: &str) -> std::io::Result<()> {
+        fs::write(self.path(p), value)
     }
 
     /// Subdirectorios (o enlaces) de `dir`, ordenados por nombre.

@@ -1,5 +1,8 @@
+use serde::Serialize;
+
 /// Modo de rendimiento del kernel (`platform_profile`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum Profile {
     Quiet,
     Balanced,
@@ -25,6 +28,15 @@ impl Profile {
         }
     }
 
+    /// Nombre en power-profiles-daemon.
+    pub fn ppd_name(self) -> &'static str {
+        match self {
+            Self::Quiet => "power-saver",
+            Self::Balanced => "balanced",
+            Self::Performance => "performance",
+        }
+    }
+
     pub fn kernel_name(self) -> &'static str {
         match self {
             Self::Quiet => "quiet",
@@ -34,7 +46,7 @@ impl Profile {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Serialize, Clone, Default)]
 pub struct Capabilities {
     pub profiles: Vec<Profile>,
     pub fan_curves: bool,
@@ -45,19 +57,19 @@ pub struct Capabilities {
     pub dgpu_disable: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Serialize, Clone)]
 pub struct Temperature {
     pub label: String,
     pub celsius: f32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Serialize, Clone)]
 pub struct Fan {
     pub label: String,
     pub rpm: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 pub enum ChargeState {
     Charging,
     Discharging,
@@ -88,7 +100,7 @@ impl ChargeState {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Serialize, Clone)]
 pub struct Battery {
     pub state: ChargeState,
     /// Porcentaje actual, 0–100.
@@ -103,7 +115,7 @@ pub struct Battery {
     pub ac_online: Option<bool>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Serialize, Clone)]
 pub struct Keyboard {
     pub brightness: u32,
     pub max_brightness: u32,
@@ -111,7 +123,7 @@ pub struct Keyboard {
     pub rgb: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Serialize, Clone)]
 pub struct Status {
     pub backend: &'static str,
     pub capabilities: Capabilities,
@@ -124,7 +136,7 @@ pub struct Status {
 }
 
 /// Estado de la GPU dedicada (NVIDIA). Se lee de sysfs sin despertarla.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 pub struct Dgpu {
     /// Contenido de `power/runtime_status` ("active", "suspended", ...).
     pub runtime_status: String,

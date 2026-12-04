@@ -23,14 +23,14 @@ impl Generic {
         Self { sysfs }
     }
 
-    fn keyboard_led(&self) -> Option<std::path::PathBuf> {
+    pub(crate) fn keyboard_led(&self) -> Option<std::path::PathBuf> {
         self.sysfs
             .list(LEDS)
             .into_iter()
             .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains("kbd_backlight")))
     }
 
-    fn battery_dir(&self) -> Option<std::path::PathBuf> {
+    pub(crate) fn battery_dir(&self) -> Option<std::path::PathBuf> {
         self.sysfs.list(POWER_SUPPLY).into_iter().find(|p| {
             read_trim(&p.join("type")).as_deref() == Some("Battery")
                 // Descarta baterías de periféricos (ratón, teclado inalámbrico).

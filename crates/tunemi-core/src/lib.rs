@@ -1,9 +1,10 @@
 //! Lógica y acceso al hardware de tunemi.
 //!
-//! Por ahora solo lectura. Todo el acceso a sysfs pasa por [`Sysfs`], que
+//! Lectura libre; la escritura (módulo [`control`]) valida todo antes de tocar sysfs y solo la usa el daemon. Todo el acceso a sysfs pasa por [`Sysfs`], que
 //! permite apuntar a otra raíz (útil para pruebas).
 
 pub mod backend;
+pub mod control;
 pub mod sysfs;
 pub mod types;
 
