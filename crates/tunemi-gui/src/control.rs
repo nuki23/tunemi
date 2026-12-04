@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
-use tunemi_core::control::{format_color, parse_color, GpuMode, Rgb, RgbMode};
+use tunemi_core::control::{format_color, parse_color, BoostMode, GpuMode, Rgb, RgbMode};
 use tunemi_core::{detect, Capabilities, Profile, Status, Sysfs};
 
 const MODES: [Profile; 3] = [Profile::Quiet, Profile::Balanced, Profile::Performance];
@@ -24,6 +24,7 @@ const EFFECTS: [(RgbMode, &str); 4] = [
     (RgbMode::Strobe, "Estrobo"),
 ];
 const BATTERY_CARE: u8 = 80;
+const BOOST_MODES: [BoostMode; 3] = [BoostMode::Auto, BoostMode::Always, BoostMode::Off];
 const APPLY_DELAY: Duration = Duration::from_millis(700);
 
 pub struct Control {
@@ -69,6 +70,11 @@ pub struct Control {
     battery_switch: gtk::Switch,
 
     gpu_row: gtk::Box,
+    boost_box: gtk::Box,
+    boost_state: gtk::Label,
+    boost_reason: gtk::Label,
+    boost_btns: Vec<(BoostMode, gtk::ToggleButton)>,
+    boost_busy: Cell<bool>,
     gpu_eco: gtk::ToggleButton,
     gpu_hybrid: gtk::ToggleButton,
     gpu_note: gtk::Box,
@@ -170,6 +176,8 @@ impl Control {
 
         let page = vbox(14);
         page.add_css_class("tm-page");
+        let (cols, left, right) = ui::columns();
+        page.append(&cols);
 
         // Modos.
         let modes_box = hbox(8);
@@ -187,7 +195,7 @@ impl Control {
             modes.push((p, b));
         }
         modes_box.set_visible(!modes.is_empty());
-        page.append(&modes_box);
+        left.append(&modes_box);
 
         // Temperaturas.
         let temps = hbox(8);
@@ -196,7 +204,7 @@ impl Control {
         let (gpu_card, gpu_temp, gpu_fan) = temp_card("NVIDIA");
         temps.append(&cpu_card);
         temps.append(&gpu_card);
-        page.append(&temps);
+        left.append(&temps);
 
         // Ventiladores.
         let fan_card = card("tm-card", 12);
@@ -293,7 +301,7 @@ impl Control {
         fan_editor_box.set_visible(false);
         fan_card.append(&fan_editor_box);
         fan_card.set_visible(caps.fan_curves);
-        page.append(&fan_card);
+        left.append(&fan_card);
 
         // Teclado.
         let kb_card = card("tm-card", 12);
@@ -334,19 +342,24 @@ impl Control {
         kb_card.append(&eff_box);
         kb_card.append(&colors_box);
         kb_card.set_visible(caps.keyboard_backlight);
-        page.append(&kb_card);
+        right.append(&kb_card);
 
         // Batería.
         let battery_switch = gtk::Switch::new();
         let battery_row = ui::row(&format!("Cuidar batería ({BATTERY_CARE} %)"), &battery_switch);
         battery_row.set_visible(caps.battery_limit);
-        page.append(&battery_row);
+        right.append(&battery_row);
 
-        // Gráfica.
-        let gpu_block = vbox(6);
+        // Gráfica: Ahorro/Híbrido y Dynamic Boost.
+        let gpu_card = card("tm-card", 10);
         let (gpu_seg, gpu_btns) = segmented(&["Ahorro", "Híbrido"], false);
-        let gpu_row = ui::row("Gráfica", &gpu_seg);
-        gpu_block.append(&gpu_row);
+        let gpu_row = hbox(12);
+        let gt = label("Gráfica", "tm-label");
+        gt.set_hexpand(true);
+        gpu_row.append(&gt);
+        gpu_row.append(&gpu_seg);
+        gpu_row.set_visible(status.gpu_switch.is_some());
+        gpu_card.append(&gpu_row);
         let gpu_note = hbox(10);
         let gpu_note_label = label("", "tm-note");
         gpu_note_label.set_wrap(true);
@@ -357,11 +370,42 @@ impl Control {
         reboot_btn.set_valign(gtk::Align::Center);
         gpu_note.append(&reboot_btn);
         gpu_note.set_visible(false);
-        gpu_note.set_margin_start(12);
-        gpu_note.set_margin_end(8);
-        gpu_block.append(&gpu_note);
-        gpu_block.set_visible(status.gpu_switch.is_some());
-        page.append(&gpu_block);
+        gpu_card.append(&gpu_note);
+
+        let boost_box = vbox(8);
+        let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+        sep.add_css_class("tm-sep");
+        sep.set_visible(status.gpu_switch.is_some());
+        boost_box.append(&sep);
+        let bh = hbox(8);
+        let bt = label("Dynamic Boost", "tm-label");
+        bt.set_hexpand(true);
+        bh.append(&bt);
+        let boost_state = label("—", "tm-badge");
+        boost_state.set_valign(gtk::Align::Center);
+        bh.append(&boost_state);
+        boost_box.append(&bh);
+        let bx = label(
+            "Más FPS pasando energía del procesador a la gráfica. \
+             Mantiene la NVIDIA despierta y gasta batería.",
+            "tm-note",
+        );
+        bx.set_wrap(true);
+        boost_box.append(&bx);
+        let boost_reason = label("", "tm-dim");
+        boost_reason.set_wrap(true);
+        boost_box.append(&boost_reason);
+        let adv = hbox(12);
+        let at = label("Avanzado", "tm-dim");
+        at.set_hexpand(true);
+        adv.append(&at);
+        let (boost_seg, boost_btns) = segmented(&BOOST_MODES.map(|m| m.label()), false);
+        adv.append(&boost_seg);
+        boost_box.append(&adv);
+        boost_box.set_visible(false);
+        gpu_card.append(&boost_box);
+        gpu_card.set_visible(status.gpu_switch.is_some() || status.dgpu.is_some());
+        right.append(&gpu_card);
 
         // Automático (paso 6).
         let auto = card("tm-card", 0);
@@ -371,7 +415,7 @@ impl Control {
         auto.append(&auto_title);
         for (title, sub) in [
             ("Según el cargador", "Silencioso con batería, Equilibrado al enchufar"),
-            ("Modo juego", "Turbo al abrir un juego; vuelve al modo anterior al cerrarlo"),
+            ("Modo juego", "Turbo al abrir un juego, y vuelta al cerrarlo"),
         ] {
             let r = hbox(12);
             r.set_margin_top(8);
@@ -394,18 +438,13 @@ impl Control {
             r.append(&sw);
             auto.append(&r);
         }
-        page.append(&auto);
+        right.append(&auto);
 
         let foot = label("Esc para cerrar · F5 cambia el modo", "tm-note");
-        foot.set_xalign(0.5);
-        page.append(&foot);
+        foot.set_margin_start(4);
+        left.append(&foot);
 
-        let widget = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .max_content_height(860)
-            .child(&page)
-            .build();
+        let widget = ui::scroller(&page);
 
         let this = Rc::new(Self {
             widget,
@@ -444,6 +483,11 @@ impl Control {
             rgb: Cell::new(None),
             battery_switch,
             gpu_row,
+            boost_box,
+            boost_state,
+            boost_reason,
+            boost_btns: BOOST_MODES.into_iter().zip(boost_btns).collect(),
+            boost_busy: Cell::new(false),
             gpu_eco: gpu_btns[0].clone(),
             gpu_hybrid: gpu_btns[1].clone(),
             gpu_note,
@@ -625,6 +669,23 @@ impl Control {
                 this.request_gpu_mode(mode);
             });
         }
+        for (mode, b) in &self.boost_btns {
+            let (weak, mode) = (Rc::downgrade(self), *mode);
+            b.connect_toggled(move |b| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.updating.get() || !b.is_active() {
+                    return;
+                }
+                let w = Rc::downgrade(&this);
+                this.run(async move {
+                    daemon::call("SetDynamicBoostMode", &(mode.name(),)).await?;
+                    if let Some(t) = w.upgrade() {
+                        t.load_boost();
+                    }
+                    Ok(())
+                });
+            });
+        }
         let weak = Rc::downgrade(self);
         reboot_btn.connect_clicked(move |_| {
             let Some(this) = weak.upgrade() else { return };
@@ -642,6 +703,50 @@ impl Control {
     pub fn refresh(self: &Rc<Self>) {
         let status = detect(self.sysfs.clone()).status();
         self.apply_status(&status);
+        self.load_boost();
+    }
+
+    /// Estado de Dynamic Boost (lo lleva el daemon: servicio nvidia-powerd).
+    fn load_boost(self: &Rc<Self>) {
+        if self.boost_busy.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let r = daemon::dynamic_boost().await;
+            let Some(this) = weak.upgrade() else { return };
+            this.boost_busy.set(false);
+            let Ok(b) = r else {
+                this.boost_box.set_visible(false);
+                return;
+            };
+            this.boost_box.set_visible(b.available);
+            if !b.available {
+                return;
+            }
+            this.boost_state.set_label(if b.active { "Activo" } else { "Inactivo" });
+            if b.active {
+                this.boost_state.add_css_class("on");
+            } else {
+                this.boost_state.remove_css_class("on");
+            }
+            let reason = match b.mode {
+                BoostMode::Always => "Forzado: siempre encendido.".to_string(),
+                BoostMode::Off => "Forzado: siempre apagado.".to_string(),
+                BoostMode::Auto if !b.on_ac => "Automático: apagado con batería.".to_string(),
+                BoostMode::Auto => match b.profile {
+                    Some(Profile::Performance) => "Automático: encendido en Turbo.".to_string(),
+                    Some(Profile::Balanced) => "Automático: en Equilibrado, solo con un juego.".to_string(),
+                    _ => "Automático: apagado en Silencioso.".to_string(),
+                },
+            };
+            this.boost_reason.set_label(&reason);
+            this.with_updating(|| {
+                for (m, btn) in &this.boost_btns {
+                    btn.set_active(*m == b.mode);
+                }
+            });
+        });
     }
 
     fn apply_status(self: &Rc<Self>, s: &Status) {
@@ -834,11 +939,14 @@ impl Control {
 
     fn setup_drawing(self: &Rc<Self>) {
         let editor = self.editor.clone();
-        self.fan_area.set_draw_func(move |_, cr, w, h| {
+        self.fan_area.set_draw_func(move |area, cr, w, h| {
             let (w, h) = (f64::from(w), f64::from(h));
+            let fg = area.color();
+            let fg_alpha = |a: f64| (f64::from(fg.red()), f64::from(fg.green()), f64::from(fg.blue()), a);
             let x = |t: f64| (t - fancurve::AXIS_MIN) / (fancurve::AXIS_MAX - fancurve::AXIS_MIN) * w;
             let y = |v: f64| h - 4.0 - v / 100.0 * (h - 8.0);
-            cr.set_source_rgb(0x45 as f64 / 255.0, 0x45 as f64 / 255.0, 0x45 as f64 / 255.0);
+            let (r, g, b, a) = fg_alpha(0.14);
+            cr.set_source_rgba(r, g, b, a);
             cr.set_line_width(1.0);
             for v in [25.0, 50.0, 75.0] {
                 cr.move_to(0.0, y(v).round() + 0.5);
@@ -850,7 +958,8 @@ impl Control {
             let temps = (fancurve::AXIS_MIN as u8)..=(fancurve::AXIS_MAX as u8);
 
             // Fábrica (la mayor entre ventiladores), punteada.
-            cr.set_source_rgb(0x9a as f64 / 255.0, 0x9a as f64 / 255.0, 0x9a as f64 / 255.0);
+            let (r, g, b, a) = fg_alpha(0.55);
+            cr.set_source_rgba(r, g, b, a);
             cr.set_line_width(2.0);
             cr.set_dash(&[6.0, 5.0], 0.0);
             for (i, t) in temps.clone().enumerate() {
@@ -861,7 +970,12 @@ impl Control {
 
             // Curva del usuario.
             cr.set_dash(&[], 0.0);
-            cr.set_source_rgb(0x78 as f64 / 255.0, 0xae as f64 / 255.0, 0xed as f64 / 255.0);
+            // Azul de GNOME: claro sobre oscuro, intenso sobre claro.
+            if crate::style::is_dark() {
+                cr.set_source_rgb(0x78 as f64 / 255.0, 0xae as f64 / 255.0, 0xed as f64 / 255.0);
+            } else {
+                cr.set_source_rgb(0x1c as f64 / 255.0, 0x71 as f64 / 255.0, 0xd8 as f64 / 255.0);
+            }
             cr.set_line_width(3.0);
             cr.set_line_join(gtk::cairo::LineJoin::Round);
             let pts = ed.points();

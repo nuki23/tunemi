@@ -63,3 +63,28 @@ pub fn bar() -> gtk::LevelBar {
     lb.add_css_class("tm-bar");
     lb
 }
+
+/// Dos columnas de igual ancho (izquierda, derecha) con la misma separación
+/// que entre bloques.
+pub fn columns() -> (gtk::Box, gtk::Box, gtk::Box) {
+    let cols = hbox(14);
+    cols.set_homogeneous(true);
+    let left = vbox(14);
+    let right = vbox(14);
+    left.set_valign(gtk::Align::Start);
+    right.set_valign(gtk::Align::Start);
+    cols.append(&left);
+    cols.append(&right);
+    (cols, left, right)
+}
+
+/// Contenedor con scroll solo si la pantalla no alcanza (alto máximo 720 px
+/// con el encabezado).
+pub fn scroller(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(650)
+        .child(child)
+        .build()
+}

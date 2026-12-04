@@ -61,6 +61,8 @@ pub struct System {
     health_note: gtk::Label,
     apps: Vec<AppRow>,
     nvidia_user: gtk::Label,
+    holders: gtk::Box,
+    holders_busy: Cell<bool>,
 
     prev_cpu: Cell<Option<CpuTimes>>,
     tracker: RefCell<AppTracker>,
@@ -79,6 +81,8 @@ impl System {
     pub fn new(sysfs: Sysfs) -> Rc<Self> {
         let page = vbox(14);
         page.add_css_class("tm-page");
+        let (cols, left, right) = crate::ui::columns();
+        page.append(&cols);
 
         let bars = card("tm-card", 12);
         let cpu = usage_bar("Procesador");
@@ -92,7 +96,7 @@ impl System {
         let dgpu_note = label("La NVIDIA está dormida: no se consulta para no gastar batería.", "tm-note");
         dgpu_note.set_wrap(true);
         bars.append(&dgpu_note);
-        page.append(&bars);
+        left.append(&bars);
 
         let pair = hbox(8);
         pair.set_homogeneous(true);
@@ -110,7 +114,7 @@ impl System {
         c2.append(&health_note);
         pair.append(&c1);
         pair.append(&c2);
-        page.append(&pair);
+        left.append(&pair);
 
         let apps_card = card("tm-card", 10);
         apps_card.append(&label("Apps que más consumen", "tm-section"));
@@ -132,31 +136,41 @@ impl System {
             apps_card.append(&r);
             apps.push(AppRow { root: r, name, note, usage });
         }
-        page.append(&apps_card);
+        right.append(&apps_card);
 
         let nv = card("tm-card", 2);
         nv.append(&label("Usando la NVIDIA", "tm-label"));
         let nvidia_user = label("—", "tm-dim");
         nvidia_user.set_wrap(true);
         nv.append(&nvidia_user);
-        page.append(&nv);
+        right.append(&nv);
+
+        let wake = card("tm-card", 8);
+        wake.append(&label("Qué mantiene despierta la NVIDIA", "tm-label"));
+        let holders = vbox(6);
+        wake.append(&holders);
+        let wake_note = label(
+            "Procesos con /dev/nvidia* abierto. Tenerlo abierto no basta para despertarla, \
+             pero si está activa suele ser por uno de estos.",
+            "tm-note",
+        );
+        wake_note.set_wrap(true);
+        wake.append(&wake_note);
+        right.append(&wake);
 
         let foot = label("Estos datos solo se leen mientras esta pestaña está visible", "tm-note");
-        foot.set_xalign(0.5);
-        page.append(&foot);
+        foot.set_wrap(true);
+        foot.set_margin_start(4);
+        left.append(&foot);
 
-        let widget = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .max_content_height(860)
-            .child(&page)
-            .build();
+        let widget = crate::ui::scroller(&page);
 
         let intel = IntelGpu::find(&sysfs.path("/"));
         igpu.root.set_visible(intel.is_some());
         let has_dgpu = detect(sysfs.clone()).dgpu().is_some();
         dgpu.root.set_visible(has_dgpu);
         nv.set_visible(has_dgpu);
+        wake.set_visible(has_dgpu);
         dgpu_note.set_visible(false);
 
         Rc::new(Self {
@@ -174,6 +188,8 @@ impl System {
             health_note,
             apps,
             nvidia_user,
+            holders,
+            holders_busy: Cell::new(false),
             prev_cpu: Cell::new(None),
             tracker: RefCell::new(AppTracker::default()),
             last: Cell::new(None),
@@ -304,12 +320,63 @@ impl System {
                 self.dgpu.bar.set_value(0.0);
                 self.dgpu_note.set_visible(true);
                 self.nvidia_user.set_label("Ninguna app · ahorrando batería");
+                self.set_holders_text("Nada: está dormida.");
             }
             Some(_) => {
                 self.dgpu_note.set_visible(false);
                 self.sample_nvidia();
+                self.load_holders();
             }
         }
+    }
+
+    fn set_holders_text(&self, text: &str) {
+        while let Some(c) = self.holders.first_child() {
+            self.holders.remove(&c);
+        }
+        self.holders.append(&label(text, "tm-dim"));
+    }
+
+    /// Lo pide al daemon (leer los fd de otros procesos requiere root). Solo
+    /// con la NVIDIA activa y esta pestaña visible.
+    fn load_holders(self: &Rc<Self>) {
+        if self.holders_busy.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let r = crate::daemon::nvidia_holders().await;
+            let Some(this) = weak.upgrade() else { return };
+            this.holders_busy.set(false);
+            let list = match r {
+                Ok(l) => l,
+                Err(e) => return this.set_holders_text(&e),
+            };
+            if list.is_empty() {
+                return this.set_holders_text("Ningún proceso la tiene abierta.");
+            }
+            while let Some(c) = this.holders.first_child() {
+                this.holders.remove(&c);
+            }
+            const MAX: usize = 5;
+            for h in list.iter().take(MAX) {
+                let r = hbox(10);
+                let n = label(&h.comm, "tm-label");
+                n.set_hexpand(true);
+                n.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                r.append(&n);
+                let devs: Vec<&str> = h.devices.iter().map(|d| d.trim_start_matches("/dev/")).collect();
+                let d = label(&format!("PID {} · {}", h.pid, devs.join(", ")), "tm-note");
+                d.set_xalign(1.0);
+                d.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+                d.set_max_width_chars(28);
+                r.append(&d);
+                this.holders.append(&r);
+            }
+            if list.len() > MAX {
+                this.holders.append(&label(&format!("y {} más", list.len() - MAX), "tm-note"));
+            }
+        });
     }
 
     fn update_apps(&self, gpu_pids: &[u32]) {

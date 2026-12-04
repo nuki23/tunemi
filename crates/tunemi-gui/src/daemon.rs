@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use tunemi_core::control::{GpuMode, Rgb};
+use tunemi_core::control::{BoostMode, GpuMode, Rgb};
 use tunemi_core::fan::{CurvePoint, FanId};
 use tunemi_core::Profile;
 use zbus::Connection;
@@ -132,4 +132,29 @@ pub async fn reboot() -> Result<(), String> {
         .await
         .map(|_| ())
         .map_err(describe)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DynamicBoost {
+    pub available: bool,
+    pub active: bool,
+    pub mode: BoostMode,
+    pub on_ac: bool,
+    pub profile: Option<Profile>,
+}
+
+pub async fn dynamic_boost() -> Result<DynamicBoost, String> {
+    call_json("GetDynamicBoost").await
+}
+
+/// Proceso con algún /dev/nvidia* abierto (lo lee el daemon, que es root).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Holder {
+    pub pid: u32,
+    pub comm: String,
+    pub devices: Vec<String>,
+}
+
+pub async fn nvidia_holders() -> Result<Vec<Holder>, String> {
+    call_json("GetNvidiaHolders").await
 }
