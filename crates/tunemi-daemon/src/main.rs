@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
-use tunemi_core::control::{self, parse_color, ControlError, Rgb, RgbMode};
+use tunemi_core::control::{self, parse_color, ControlError, GpuMode, Rgb, RgbMode};
 use tunemi_core::fan::{CurvePoint, FanCurves};
 use tunemi_core::{detect, Profile, Status, Sysfs};
 use zbus::zvariant::Value;
@@ -57,6 +57,21 @@ impl Inner {
     fn reapply_after_resume(&self) {
         self.reapply();
         self.apply_current_blocking("reanudación");
+    }
+
+    /// Al iniciar: si el modo pendiente ya es el actual, se aplicó al apagar.
+    fn settle_gpu_pending(&self) {
+        let current = detect(self.sysfs.clone()).gpu_switch().map(|s| GpuMode::of(&s));
+        let mut saved = self.saved.lock().unwrap();
+        match saved.gpu_pending {
+            Some(p) if Some(p) == current => {
+                saved.gpu_pending = None;
+                self.persist(&saved);
+                eprintln!("gráfica: modo {} activo", p.label());
+            }
+            Some(p) => eprintln!("gráfica: {} sigue pendiente (se aplica al apagar)", p.label()),
+            None => {}
+        }
     }
 
     fn persist(&self, saved: &Saved) {
@@ -221,6 +236,31 @@ impl Tunemi {
         if inner.current_profile() == Some(profile) {
             inner.apply_current_locked().map_err(to_fdo)?;
         }
+        Ok(())
+    }
+
+    /// Modo de gráfica `eco` (Ahorro) o `hybrid` (Híbrido). No se escribe ahora:
+    /// queda pendiente y se aplica al apagar el equipo, cuando ya no hay sesión
+    /// gráfica usando la NVIDIA. Pedir el modo actual cancela lo pendiente.
+    async fn set_gpu_mode(
+        &self,
+        mode: &str,
+        #[zbus(header)] hdr: Header<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> fdo::Result<()> {
+        authorize(&self.inner, conn, &hdr, &format!("{ACTION_PREFIX}.set-gpu-mode")).await?;
+        let mode = GpuMode::from_name(mode)
+            .ok_or_else(|| fdo::Error::InvalidArgs(format!("modo de gráfica desconocido: {mode}")))?;
+        let switch = detect(self.inner.sysfs.clone()).gpu_switch();
+        control::check_gpu_mode(switch.as_ref(), mode).map_err(to_fdo)?;
+        let current = switch.map(|s| GpuMode::of(&s));
+        let mut saved = self.inner.saved.lock().unwrap();
+        saved.gpu_pending = (current != Some(mode)).then_some(mode);
+        self.inner.persist(&saved);
+        eprintln!("gráfica: {}", match saved.gpu_pending {
+            Some(m) => format!("{} pendiente para el próximo reinicio", m.label()),
+            None => "sin cambios pendientes".into(),
+        });
         Ok(())
     }
 
@@ -397,6 +437,7 @@ async fn watch_resume(conn: &Connection, inner: Arc<Inner>) -> zbus::Result<()> 
 struct Args {
     dev: bool,
     restore_factory: bool,
+    on_stop: bool,
     sysfs_root: String,
     state_dir: PathBuf,
 }
@@ -407,12 +448,14 @@ fn parse_args() -> Args {
     let first = it.next();
     let dev = first.as_deref() == Some("--dev");
     let restore_factory = first.as_deref() == Some("--restore-factory");
+    let on_stop = first.as_deref() == Some("--on-stop");
     if !dev {
-        return Args { dev, restore_factory, sysfs_root: "/".into(), state_dir: STATE_DIR.into() };
+        return Args { dev, restore_factory, on_stop, sysfs_root: "/".into(), state_dir: STATE_DIR.into() };
     }
     Args {
         dev,
         restore_factory,
+        on_stop,
         sysfs_root: it.next().unwrap_or_else(|| "/".into()),
         state_dir: it.next().map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("tunemi-dev")),
     }
@@ -436,10 +479,39 @@ fn restore_factory_and_exit() -> std::process::ExitCode {
     }
 }
 
+/// ¿Se está apagando o reiniciando el sistema?
+fn system_stopping() -> bool {
+    std::process::Command::new("systemctl")
+        .arg("is-system-running")
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "stopping")
+}
+
+/// `--on-stop` (ExecStopPost): curva de fábrica siempre y, si el equipo se
+/// apaga, el modo de gráfica pendiente. El servicio se ordena antes de GDM y
+/// de las sesiones, así que al apagar se detiene después de ellos.
+fn on_stop() -> std::process::ExitCode {
+    let code = restore_factory_and_exit();
+    if !system_stopping() {
+        return code;
+    }
+    let store = Store::new(std::path::Path::new(STATE_DIR));
+    if let Some(mode) = store.load().gpu_pending {
+        match control::write_gpu_mode(&Sysfs::default(), mode) {
+            Ok(()) => eprintln!("gráfica: {} aplicado para el próximo arranque", mode.label()),
+            Err(e) => eprintln!("gráfica: no se pudo aplicar {}: {e}", mode.label()),
+        }
+    }
+    code
+}
+
 fn main() -> std::process::ExitCode {
     let args = parse_args();
     if args.restore_factory {
         return restore_factory_and_exit();
+    }
+    if args.on_stop {
+        return on_stop();
     }
     match run(args) {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -463,6 +535,7 @@ fn run(args: Args) -> zbus::Result<()> {
         watchdog: (Mutex::new(false), Condvar::new()),
     });
     inner.reapply();
+    inner.settle_gpu_pending();
     fans::spawn_watchdog(inner.clone());
     inner.apply_current_blocking("inicio");
     fans::spawn_profile_watcher(inner.clone());

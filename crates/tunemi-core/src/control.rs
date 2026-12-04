@@ -78,6 +78,59 @@ impl RgbMode {
     }
 }
 
+/// Modo de la gráfica híbrida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GpuMode {
+    /// NVIDIA apagada (`dgpu_disable=1`).
+    Eco,
+    /// Intel + NVIDIA bajo demanda (`dgpu_disable=0`).
+    Hybrid,
+}
+
+impl GpuMode {
+    pub fn from_name(s: &str) -> Option<Self> {
+        match s.trim() {
+            "eco" | "ahorro" => Some(Self::Eco),
+            "hybrid" | "hibrido" | "híbrido" => Some(Self::Hybrid),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Eco => "Ahorro",
+            Self::Hybrid => "Híbrido",
+        }
+    }
+
+    pub fn of(switch: &crate::GpuSwitch) -> Self {
+        if switch.dgpu_disabled { Self::Eco } else { Self::Hybrid }
+    }
+}
+
+const DGPU_DISABLE: &str = "/sys/devices/platform/asus-nb-wmi/dgpu_disable";
+
+/// Comprueba que se puede pasar a `mode`.
+pub fn check_gpu_mode(switch: Option<&crate::GpuSwitch>, mode: GpuMode) -> Result<(), ControlError> {
+    let switch = switch.ok_or(ControlError::Unsupported("cambio de gráfica"))?;
+    if mode == GpuMode::Eco && switch.mux_discrete == Some(true) {
+        return Err(ControlError::Invalid(
+            "el MUX está en modo dedicado (pantalla por la NVIDIA): no se puede apagar la NVIDIA".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Escribe `dgpu_disable`. Solo debe llamarse sin sesión gráfica (al apagar):
+/// con el driver de NVIDIA en uso, desconectar la gráfica puede colgar el equipo.
+pub fn write_gpu_mode(sysfs: &Sysfs, mode: GpuMode) -> Result<(), ControlError> {
+    let switch = crate::detect(sysfs.clone()).gpu_switch();
+    check_gpu_mode(switch.as_ref(), mode)?;
+    let v = if mode == GpuMode::Eco { "1" } else { "0" };
+    sysfs.write(DGPU_DISABLE, v).map_err(io_err)
+}
+
 /// Parsea "RRGGBB" o "#RRGGBB".
 pub fn parse_color(s: &str) -> Result<[u8; 3], ControlError> {
     let h = s.trim().trim_start_matches('#');

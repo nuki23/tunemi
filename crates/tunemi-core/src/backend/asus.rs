@@ -1,7 +1,7 @@
 //! Backend ASUS: añade lo que ofrece `asus-nb-wmi` sobre el genérico.
 
 use super::generic::Generic;
-use crate::{Battery, Dgpu, Capabilities, Fan, Keyboard, Laptop, Profile, Sysfs, Temperature};
+use crate::{Battery, Dgpu, GpuSwitch, Capabilities, Fan, Keyboard, Laptop, Profile, Sysfs, Temperature};
 
 const WMI: &str = "/sys/devices/platform/asus-nb-wmi";
 
@@ -70,5 +70,11 @@ impl Laptop for Asus {
 
     fn dgpu(&self) -> Option<Dgpu> {
         self.base.dgpu()
+    }
+
+    fn gpu_switch(&self) -> Option<GpuSwitch> {
+        let dgpu_disabled = self.base.sysfs.read_parse::<u8>(&format!("{WMI}/dgpu_disable"))? == 1;
+        let mux_discrete = self.base.sysfs.read_parse::<u8>(&format!("{WMI}/gpu_mux_mode")).map(|m| m == 0);
+        Some(GpuSwitch { dgpu_disabled, mux_discrete })
     }
 }

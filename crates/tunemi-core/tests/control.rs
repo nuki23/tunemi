@@ -84,3 +84,26 @@ fn unsupported_and_parsing() {
     assert_eq!(RgbMode::from_name("Ciclo"), Some(RgbMode::Cycle));
     assert_eq!(RgbMode::from_name("disco"), None);
 }
+
+#[test]
+fn gpu_mode_checks_mux() {
+    let d = std::env::temp_dir().join(format!("tunemi-ctl-gpu-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    let wmi = "sys/devices/platform/asus-nb-wmi";
+    w(&d, &format!("{wmi}/dgpu_disable"), "0\n");
+    w(&d, &format!("{wmi}/gpu_mux_mode"), "1\n");
+    let s = Sysfs::new(&d);
+    let sw = tunemi_core::detect(s.clone()).gpu_switch().unwrap();
+    assert_eq!(GpuMode::of(&sw), GpuMode::Hybrid);
+    write_gpu_mode(&s, GpuMode::Eco).unwrap();
+    assert_eq!(read(&d, &format!("{wmi}/dgpu_disable")), "1");
+    write_gpu_mode(&s, GpuMode::Hybrid).unwrap();
+    assert_eq!(read(&d, &format!("{wmi}/dgpu_disable")), "0");
+
+    // MUX dedicado: no se puede apagar la NVIDIA.
+    fs::write(d.join(format!("{wmi}/gpu_mux_mode")), "0\n").unwrap();
+    assert!(matches!(write_gpu_mode(&s, GpuMode::Eco), Err(ControlError::Invalid(_))));
+    assert_eq!(read(&d, &format!("{wmi}/dgpu_disable")), "0");
+    assert!(check_gpu_mode(None, GpuMode::Hybrid).is_err());
+    fs::remove_dir_all(&d).unwrap();
+}

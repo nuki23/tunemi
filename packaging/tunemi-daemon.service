@@ -1,14 +1,18 @@
 [Unit]
 Description=tunemi: control del portátil (modos, batería y teclado)
 Documentation=https://github.com/nuki23/tunemi
+# Al apagar, este servicio se detiene después de GDM y de las sesiones: así el
+# cambio de gráfica pendiente se escribe sin nadie usando la NVIDIA.
+Before=systemd-user-sessions.service display-manager.service
 
 [Service]
 Type=dbus
 BusName=io.github.nuki23.Tunemi
 ExecStart=/usr/local/bin/tunemi-daemon
 # Siempre que el daemon termine (parada, fallo, SIGKILL, apagado), los
-# ventiladores vuelven a la curva de fábrica.
-ExecStopPost=/usr/local/bin/tunemi-daemon --restore-factory
+# ventiladores vuelven a la curva de fábrica; al apagar, además, se aplica el
+# modo de gráfica pendiente.
+ExecStopPost=/usr/local/bin/tunemi-daemon --on-stop
 StateDirectory=tunemi
 Restart=on-failure
 

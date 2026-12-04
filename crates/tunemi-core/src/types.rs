@@ -125,6 +125,16 @@ pub struct Keyboard {
     pub rgb: bool,
 }
 
+/// Conmutación de gráfica de ASUS (`dgpu_disable`, `gpu_mux_mode`).
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+pub struct GpuSwitch {
+    /// `dgpu_disable=1`: la NVIDIA está apagada por firmware (modo Ahorro).
+    pub dgpu_disabled: bool,
+    /// `gpu_mux_mode=0`: la pantalla va directa a la NVIDIA (MUX dedicado).
+    /// `None` si el equipo no tiene MUX.
+    pub mux_discrete: Option<bool>,
+}
+
 #[derive(Debug, Serialize, Clone)]
 pub struct Status {
     pub backend: &'static str,
@@ -135,6 +145,7 @@ pub struct Status {
     pub battery: Option<Battery>,
     pub keyboard: Option<Keyboard>,
     pub dgpu: Option<Dgpu>,
+    pub gpu_switch: Option<GpuSwitch>,
 }
 
 /// Estado de la GPU dedicada (NVIDIA). Se lee de sysfs sin despertarla.

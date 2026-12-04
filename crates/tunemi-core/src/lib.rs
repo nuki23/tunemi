@@ -26,6 +26,10 @@ pub trait Laptop {
     fn keyboard(&self) -> Option<Keyboard>;
     /// GPU NVIDIA dedicada. Solo lee `runtime_status`; nunca la despierta.
     fn dgpu(&self) -> Option<Dgpu>;
+    /// Modo Ahorro/Híbrido, si el equipo lo permite.
+    fn gpu_switch(&self) -> Option<GpuSwitch> {
+        None
+    }
 
     /// Foto completa del estado.
     fn status(&self) -> Status {
@@ -38,6 +42,7 @@ pub trait Laptop {
             battery: self.battery(),
             keyboard: self.keyboard(),
             dgpu: self.dgpu(),
+            gpu_switch: self.gpu_switch(),
         }
     }
 }

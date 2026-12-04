@@ -4,13 +4,15 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tunemi_core::control::Rgb;
+use tunemi_core::control::{GpuMode, Rgb};
 use tunemi_core::fan::{CurvePoint, FanId};
 use tunemi_core::Profile;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
     pub battery_limit: Option<u8>,
+    /// Modo de gráfica que se escribirá al apagar el equipo (sin sesión gráfica).
+    pub gpu_pending: Option<GpuMode>,
     pub rgb: Option<Rgb>,
     #[serde(default)]
     pub fan: FanState,
@@ -98,6 +100,7 @@ mod tests {
         fan.user.insert(Profile::Balanced, pts(&[(50, 20), (85, 100)]));
         let s = Saved {
             battery_limit: Some(80),
+            gpu_pending: Some(GpuMode::Eco),
             rgb: Some(Rgb { mode: RgbMode::Cycle, color: [255, 0, 128], speed: 2 }),
             fan,
         };
