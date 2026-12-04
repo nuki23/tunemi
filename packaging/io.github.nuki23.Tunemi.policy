@@ -44,4 +44,15 @@
       <allow_active>yes</allow_active>
     </defaults>
   </action>
+
+  <!-- Curvas validadas por el daemon: nunca por debajo de fábrica y 100 % desde 90 °C. -->
+  <action id="io.github.nuki23.Tunemi.set-fan-curve">
+    <description>Cambiar las curvas de ventilador</description>
+    <message>Se necesita autorización para: cambiar las curvas de ventilador</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
 </policyconfig>

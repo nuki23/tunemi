@@ -6,6 +6,9 @@ Documentation=https://github.com/nuki23/tunemi
 Type=dbus
 BusName=io.github.nuki23.Tunemi
 ExecStart=/usr/local/bin/tunemi-daemon
+# Siempre que el daemon termine (parada, fallo, SIGKILL, apagado), los
+# ventiladores vuelven a la curva de fábrica.
+ExecStopPost=/usr/local/bin/tunemi-daemon --restore-factory
 StateDirectory=tunemi
 Restart=on-failure
 
