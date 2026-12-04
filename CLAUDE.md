@@ -46,6 +46,32 @@ IDs: app `io.github.nuki23.Tunemi`, extensión `tunemi@nuki23.github.io`.
 7. Sin efectos RGB animados por software: usar los modos de hardware de `kbd_rgb_mode`.
 8. Mínimos de ventilador = curva de fábrica de ASUS de cada modo. La curva del usuario nunca puede bajar de ahí. Sobre 90 °C, 100% siempre.
 
+## Ventiladores (hallazgos)
+
+Fuente: `drivers/platform/x86/asus-wmi.c` (kernel master) y lectura del hardware real. Código en `crates/tunemi-core/src/fan.rs` y `crates/tunemi-daemon/src/fans.rs`.
+
+- hwmon `asus_custom_fan_curve`: `pwm1` = CPU, `pwm2` = GPU (no hay `pwm3`/central en este equipo). 8 puntos por ventilador: `pwmN_auto_pointM_temp` (°C) y `pwmN_auto_pointM_pwm` (0–255).
+- **Los archivos son una copia en memoria del kernel, no lo que corre en el firmware.** Escribir un punto no envía nada: solo marca la copia como desactivada (y `pwmN_enable` pasa a leer `2` aunque el firmware siga con la curva anterior). Hay que escribir los 16 valores y después `pwmN_enable=1`.
+- `pwmN_enable`:
+  - Lectura: `1` = curva propia activa, `2` = no (nunca da `3`). Puede estar desactualizado (ver abajo).
+  - `1`: el kernel valida (temperatura y PWM no decrecientes) y envía la curva al firmware.
+  - `2`: desactiva la curva propia; reescribe `throttle_thermal_policy`, y el firmware vuelve a su curva de fábrica del modo actual. No borra la copia.
+  - `3`: recarga en la copia la curva de fábrica **del modo actual** desde el firmware y pasa a `2`. Es la única forma de leer la curva de fábrica.
+- **Las curvas no se guardan por modo.** Cambiar de modo (`platform_profile`, F5) solo cambia la política térmica: el firmware pasa a la curva de fábrica del nuevo modo y la propia se pierde, pero la copia de sysfs no se actualiza y `pwmN_enable` puede seguir diciendo `1`. Por eso el daemon reaplica la curva guardada en cada cambio de modo.
+- La curva de fábrica de otro modo solo se lee cambiando a ese modo y escribiendo `enable=3`: `tunemi fan capture` lo hace una vez para los tres y restaura el modo original.
+- **Redondeo:** el kernel guarda `255*%/100` y envía `100*pwm/255` (ambos truncan). Un 12 % de fábrica se lee como 30 y, reescrito tal cual, el firmware recibe 11 %. Por eso:
+  - porcentaje de fábrica = `ceil(100*pwm/255)` (exacto para valores que guardó el kernel);
+  - al escribir, `pwm = ceil(%*255/100)`, así el firmware recibe exactamente el porcentaje pedido.
+- Curva de fábrica de **balanced** leída en este equipo (°C:PWM → %):
+  - CPU: 52:2, 55:30, 58:71, 61:94, 64:119, 66:137, 68:173, 97:255 → 1, 12, 28, 37, 47, 54, 68, 100 %
+  - GPU: 52:2, 55:30, 58:63, 61:91, 64:122, 66:150, 68:178, 97:255 → 1, 12, 25, 36, 48, 59, 70, 100 %
+  - Sube fuerte a partir de 58 °C (68 % a 68 °C): una curva "más rápida" tiene que superarla también ahí.
+- Cambios de modo: el kernel llama a `sysfs_notify(platform_profile)` en todos los caminos (escritura en sysfs, `platform_profile_cycle` de F5, notificaciones del driver). El daemon lo vigila con `poll(POLLPRI)`, sin sondeo, así que no depende de que power-profiles-daemon emita `ActiveProfile`. PPD también vigila ese archivo (GFileMonitor), pero no está verificado que F5 genere la señal en Ubuntu 26.04.
+- Reglas del daemon:
+  - La curva del usuario debe estar en todo punto por encima de la de fábrica de cada ventilador (se compara en la unión de las temperaturas de ambas, interpolando), empezar no más tarde que la de fábrica, ser estrictamente creciente en temperatura y no decreciente en %, tener 100 % en todo punto ≥ 90 °C y terminar en 100 % a 90 °C o antes. Se rellena hasta 8 puntos con puntos al 100 % justo después del último.
+  - Vigilancia cada 5 s solo con curva propia activa: CPU > 95 °C (o sin lectura) → curva de fábrica, evento en el journal y en `state.toml` (`fan.last_overheat`, `fan.locked_out`). No se reaplica hasta `tunemi fan apply` o `fan set`, y solo si la CPU bajó de 85 °C.
+  - `ExecStopPost=tunemi-daemon --restore-factory` (escribe `enable=2`) cubre parada, fallo, SIGKILL y apagado.
+
 ## Decisiones importantes
 
 - Ubuntu usa `power-profiles-daemon` para el modo de energía del menú de GNOME. Para no pelear con él, cambiar el modo a través de su API de D-Bus (`power-saver`/`balanced`/`performance` ↔ `quiet`/`balanced`/`performance`) en vez de escribir `platform_profile` directamente. Verificar cómo se comporta en Ubuntu 26.04.
