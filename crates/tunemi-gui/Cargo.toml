@@ -6,3 +6,12 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+adw = { version = "0.9.2", package = "libadwaita", features = ["v1_6"] }
+gio-unix = "0.22"
+gtk = { version = "0.11.5", package = "gtk4", features = ["v4_16"] }
+libc = "0.2.191"
+nvml-wrapper = "0.13.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tunemi-core = { version = "0.1.0", path = "../tunemi-core" }
+zbus = "5"
