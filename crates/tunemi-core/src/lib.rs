@@ -5,6 +5,7 @@
 
 pub mod backend;
 pub mod control;
+pub mod fan;
 pub mod sysfs;
 pub mod types;
 

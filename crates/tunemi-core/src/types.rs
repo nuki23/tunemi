@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Modo de rendimiento del kernel (`platform_profile`).
-#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Profile {
     Quiet,
@@ -36,6 +36,8 @@ impl Profile {
             Self::Performance => "performance",
         }
     }
+
+    pub const ALL: [Profile; 3] = [Self::Quiet, Self::Balanced, Self::Performance];
 
     pub fn kernel_name(self) -> &'static str {
         match self {
